@@ -1,0 +1,78 @@
+[
+ {
+  "id": "water_loop",
+  "script": "res://scripts/minigames/water_loop.gd",
+  "icon": "droplets",
+  "color": "#10a5e8"
+ },
+ {
+  "id": "laptop",
+  "script": "res://scripts/minigames/laptop.gd",
+  "icon": "laptop",
+  "color": "#8b5cf6"
+ },
+ {
+  "id": "data_recovery",
+  "script": "res://scripts/minigames/data_recovery.gd",
+  "icon": "hard-drive",
+  "color": "#22b45e"
+ },
+ {
+  "id": "encyclopedia",
+  "script": "res://scripts/screens/encyclopedia.gd",
+  "icon": "book-open",
+  "color": "#f08c00"
+ },
+ {
+  "id": "clients",
+  "script": "res://scripts/screens/clients.gd",
+  "icon": "users",
+  "color": "#5b5cf0"
+ },
+ {
+  "id": "models",
+  "script": "res://scripts/screens/models.gd",
+  "icon": "rotate-3d",
+  "color": "#2f8cff"
+ },
+ {
+  "id": "collection",
+  "script": "res://scripts/screens/collection.gd",
+  "icon": "trophy",
+  "color": "#e0a100"
+ },
+ {
+  "id": "agents",
+  "script": "res://scripts/screens/agents.gd",
+  "icon": "bot",
+  "color": "#475569"
+ },
+ {
+  "id": "scope",
+  "script": "res://scripts/minigames/scope.gd",
+  "icon": "microscope",
+  "color": "#0ea5a4",
+  "hidden": true
+ },
+ {
+  "id": "gpusvc",
+  "script": "res://scripts/minigames/gpusvc.gd",
+  "icon": "gpu",
+  "color": "#0ea5a4",
+  "hidden": true
+ },
+ {
+  "id": "psusvc",
+  "script": "res://scripts/minigames/psusvc.gd",
+  "icon": "plug-zap",
+  "color": "#0ea5a4",
+  "hidden": true
+ },
+ {
+  "id": "chipswap",
+  "script": "res://scripts/minigames/chipswap.gd",
+  "icon": "microchip",
+  "color": "#0ea5a4",
+  "hidden": true
+ }
+]

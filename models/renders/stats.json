@@ -1,0 +1,107 @@
+{
+ "hotair": {
+  "bytes": 317032,
+  "nodes": 1,
+  "size_m": [
+   0.279,
+   0.234,
+   0.249
+  ],
+  "surfaces": 9,
+  "tris": 9132,
+  "view": [
+   20.0,
+   26.0
+  ]
+ },
+ "microscope": {
+  "bytes": 345612,
+  "nodes": 1,
+  "size_m": [
+   0.209,
+   0.284,
+   0.334
+  ],
+  "surfaces": 8,
+  "tris": 9796,
+  "view": [
+   38.0,
+   20.0
+  ]
+ },
+ "multimeter": {
+  "bytes": 340620,
+  "nodes": 1,
+  "size_m": [
+   0.272,
+   0.219,
+   0.195
+  ],
+  "surfaces": 5,
+  "tris": 10256,
+  "view": [
+   30.0,
+   30.0
+  ]
+ },
+ "postcard": {
+  "bytes": 420476,
+  "nodes": 1,
+  "size_m": [
+   0.162,
+   0.056,
+   0.083
+  ],
+  "surfaces": 6,
+  "tris": 8080,
+  "view": [
+   24.0,
+   19.0
+  ]
+ },
+ "programmer": {
+  "bytes": 551652,
+  "nodes": 1,
+  "size_m": [
+   0.164,
+   0.104,
+   0.064
+  ],
+  "surfaces": 6,
+  "tris": 12024,
+  "view": [
+   16.0,
+   40.0
+  ]
+ },
+ "psu_tester": {
+  "bytes": 373288,
+  "nodes": 1,
+  "size_m": [
+   0.123,
+   0.271,
+   0.093
+  ],
+  "surfaces": 11,
+  "tris": 10272,
+  "view": [
+   28.0,
+   44.0
+  ]
+ },
+ "solder_station": {
+  "bytes": 398212,
+  "nodes": 1,
+  "size_m": [
+   0.234,
+   0.221,
+   0.157
+  ],
+  "surfaces": 8,
+  "tris": 11052,
+  "view": [
+   25.0,
+   30.0
+  ]
+ }
+}

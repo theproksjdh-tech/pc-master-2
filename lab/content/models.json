@@ -1,0 +1,277 @@
+{
+ "models": [
+  {
+   "id": "microscope",
+   "cat": "diag",
+   "glb": "res://models/microscope.glb",
+   "thumb": "res://models/thumbs/microscope.png",
+   "name": {
+    "ru": "Стереомикроскоп",
+    "en": "Stereo microscope",
+    "uk": "Стереомікроскоп",
+    "es": "Microscopio estéreo",
+    "pt_BR": "Microscópio estéreo",
+    "de": "Stereomikroskop",
+    "fr": "Loupe binoculaire",
+    "tr": "Stereo mikroskop",
+    "pl": "Mikroskop stereoskopowy",
+    "zh_CN": "立体显微镜",
+    "ja": "実体顕微鏡",
+    "ko": "실체 현미경"
+   },
+   "desc": {
+    "ru": "Два окуляра дают объёмную картинку: ни одна трещинка в пайке не спрячется.",
+    "en": "Two eyepieces give you real depth: no cracked solder joint can hide.",
+    "uk": "Два окуляри дають об'ємну картинку: жодна тріщинка в пайці не сховається.",
+    "es": "Dos oculares, visión en relieve: ninguna soldadura agrietada se esconde.",
+    "pt_BR": "Duas oculares, visão em 3D: nenhuma solda rachada escapa.",
+    "de": "Zwei Okulare, räumliches Sehen: Keine gerissene Lötstelle bleibt unentdeckt.",
+    "fr": "Deux oculaires pour voir en relief : aucune soudure fissurée n'échappe.",
+    "tr": "İki oküler, derinlik hissi: çatlak bir lehim artık saklanamaz.",
+    "pl": "Podwójny okular daje widzenie przestrzenne: żadne pęknięte lutowanie się nie ukryje.",
+    "zh_CN": "双目镜带来立体视野，虚焊和裂纹无处可藏。",
+    "ja": "接眼レンズが2つで立体的に見える。はんだのひび割れも逃さない。",
+    "ko": "접안렌즈 두 개로 입체감 있게. 금 간 납땜도 못 숨어요."
+   },
+   "shadow": "res://models/shadows/microscope.png",
+   "view": [
+    38.0,
+    20.0
+   ]
+  },
+  {
+   "id": "solder_station",
+   "cat": "tools",
+   "glb": "res://models/solder_station.glb",
+   "thumb": "res://models/thumbs/solder_station.png",
+   "name": {
+    "ru": "Паяльная станция",
+    "en": "Soldering station",
+    "uk": "Паяльна станція",
+    "es": "Estación de soldadura",
+    "pt_BR": "Estação de solda",
+    "de": "Lötstation",
+    "fr": "Station de soudage",
+    "tr": "Lehim istasyonu",
+    "pl": "Stacja lutownicza",
+    "zh_CN": "焊台",
+    "ja": "はんだステーション",
+    "ko": "납땜 스테이션"
+   },
+   "desc": {
+    "ru": "Жало на 350 °C, подставка с латунной стружкой и катушка припоя. Не трогай горячее!",
+    "en": "A 350 °C tip, a stand with brass wool and a spool of solder. Careful, hot!",
+    "uk": "Жало на 350 °C, підставка з латунною стружкою та котушка припою. Не чіпай гаряче!",
+    "es": "Punta a 350 °C, soporte con lana de latón y carrete de estaño. ¡Ojo, quema!",
+    "pt_BR": "Ponta a 350 °C, suporte com lã de latão e rolo de estanho. Cuidado, queima!",
+    "de": "Lötspitze auf 350 °C, Ablage mit Messingwolle und eine Rolle Lötzinn. Vorsicht, heiß!",
+    "fr": "Panne à 350 °C, support avec laine de laiton et bobine d'étain. Attention, ça brûle !",
+    "tr": "350 °C uç, pirinç yünlü stand ve bir lehim makarası. Dikkat, sıcak!",
+    "pl": "Grot 350 °C, podstawka z mosiężną wełną i szpula cyny. Uwaga, gorące!",
+    "zh_CN": "350 °C 烙铁头、黄铜清洁球和一卷焊锡。小心烫！",
+    "ja": "350°Cのコテ先、真鍮ウールのスタンド、はんだリール。やけど注意！",
+    "ko": "350°C 인두팁, 황동 스펀지 거치대와 땜납 릴. 뜨거워요!"
+   },
+   "shadow": "res://models/shadows/solder_station.png",
+   "view": [
+    25.0,
+    30.0
+   ]
+  },
+  {
+   "id": "hotair",
+   "cat": "tools",
+   "glb": "res://models/hotair.glb",
+   "thumb": "res://models/thumbs/hotair.png",
+   "name": {
+    "ru": "Паяльный фен",
+    "en": "Hot-air station",
+    "uk": "Паяльний фен",
+    "es": "Estación de aire caliente",
+    "pt_BR": "Estação de ar quente",
+    "de": "Heißluftstation",
+    "fr": "Station à air chaud",
+    "tr": "Sıcak hava istasyonu",
+    "pl": "Stacja na gorące powietrze",
+    "zh_CN": "热风枪焊台",
+    "ja": "ホットエア",
+    "ko": "열풍기 스테이션"
+   },
+   "desc": {
+    "ru": "Горячий воздух снимает мелкие чипы без жала. Главное — не перегреть соседей.",
+    "en": "Hot air lifts small chips without touching them. Just don't cook the neighbours.",
+    "uk": "Гаряче повітря знімає дрібні чипи без жала. Головне — не перегріти сусідів.",
+    "es": "El aire caliente levanta chips sin tocarlos. Eso sí: no cuezas a los vecinos.",
+    "pt_BR": "O ar quente solta chips sem encostar. Só não cozinhe os vizinhos.",
+    "de": "Heißluft hebt kleine Chips ganz ohne Spitze ab. Nur die Nachbarn nicht grillen.",
+    "fr": "L'air chaud soulève les puces sans les toucher. Attention aux voisines !",
+    "tr": "Sıcak hava küçük çipleri dokunmadan söker. Yeter ki komşuları pişirme.",
+    "pl": "Gorące powietrze zdejmuje drobne układy bez grota. Byle nie przegrzać sąsiadów.",
+    "zh_CN": "热风无需接触就能取下小芯片，注意别把旁边的元件烤坏。",
+    "ja": "熱風で触れずに小さなチップを外す。周りの部品を焼かないように。",
+    "ko": "뜨거운 바람으로 작은 칩을 떼요. 옆 부품은 굽지 마세요."
+   },
+   "shadow": "res://models/shadows/hotair.png",
+   "view": [
+    20.0,
+    26.0
+   ]
+  },
+  {
+   "id": "multimeter",
+   "cat": "diag",
+   "glb": "res://models/multimeter.glb",
+   "thumb": "res://models/thumbs/multimeter.png",
+   "name": {
+    "ru": "Мультиметр",
+    "en": "Multimeter",
+    "uk": "Мультиметр",
+    "es": "Multímetro",
+    "pt_BR": "Multímetro",
+    "de": "Multimeter",
+    "fr": "Multimètre",
+    "tr": "Multimetre",
+    "pl": "Multimetr",
+    "zh_CN": "万用表",
+    "ja": "テスター",
+    "ko": "멀티미터"
+   },
+   "desc": {
+    "ru": "Измеряет вольты, омы и амперы. А пищалка говорит: есть контакт!",
+    "en": "Measures volts, ohms and amps. The beep says: contact!",
+    "uk": "Вимірює вольти, оми та ампери. А пищалка каже: є контакт!",
+    "es": "Mide voltios, ohmios y amperios. El pitido avisa: ¡hay contacto!",
+    "pt_BR": "Mede volts, ohms e ampères. O bipe avisa: tem contato!",
+    "de": "Misst Volt, Ohm und Ampere. Der Piepser meldet: Durchgang!",
+    "fr": "Mesure volts, ohms et ampères. Le bip annonce : ça passe !",
+    "tr": "Volt, ohm ve amper ölçer. Bip sesi: devre tamam!",
+    "pl": "Mierzy wolty, omy i ampery. A bzyczek woła: jest przejście!",
+    "zh_CN": "测电压、电阻、电流，蜂鸣一响就是导通！",
+    "ja": "電圧・抵抗・電流を測定。ピッと鳴れば導通！",
+    "ko": "전압·저항·전류를 재요. 삑 소리는 연결됐다는 뜻!"
+   },
+   "shadow": "res://models/shadows/multimeter.png",
+   "view": [
+    30.0,
+    30.0
+   ]
+  },
+  {
+   "id": "psu_tester",
+   "cat": "diag",
+   "glb": "res://models/psu_tester.glb",
+   "thumb": "res://models/thumbs/psu_tester.png",
+   "name": {
+    "ru": "Тестер блоков питания",
+    "en": "PSU tester",
+    "uk": "Тестер блоків живлення",
+    "es": "Probador de fuentes",
+    "pt_BR": "Testador de fontes",
+    "de": "Netzteil-Tester",
+    "fr": "Testeur d'alimentation",
+    "tr": "PSU test cihazı",
+    "pl": "Tester zasilaczy",
+    "zh_CN": "电源测试仪",
+    "ja": "電源テスター",
+    "ko": "파워 테스터"
+   },
+   "desc": {
+    "ru": "Воткни разъём — и видно, какая из линий 12, 5 или 3,3 В хулиганит.",
+    "en": "Plug in the cable and see which rail, 12, 5 or 3.3 V, is misbehaving.",
+    "uk": "Встроми роз'єм — і видно, яка з ліній 12, 5 чи 3,3 В бешкетує.",
+    "es": "Conecta el cable y verás qué línea, 12, 5 o 3,3 V, se porta mal.",
+    "pt_BR": "Ligue o cabo e veja qual linha, 12, 5 ou 3,3 V, está aprontando.",
+    "de": "Kabel einstecken und sehen, welche Schiene – 12, 5 oder 3,3 V – spinnt.",
+    "fr": "Branche le câble et vois quelle ligne (12, 5 ou 3,3 V) fait des siennes.",
+    "tr": "Kabloyu tak; 12, 5 ya da 3,3 V hattından hangisi yaramazlık yapıyor gör.",
+    "pl": "Wepnij wtyczkę i zobacz, która linia: 12, 5 czy 3,3 V, rozrabia.",
+    "zh_CN": "插上接口就能看出 12V、5V、3.3V 哪一路在闹脾气。",
+    "ja": "コネクタを挿せば、12V・5V・3.3Vのどれがおかしいか分かる。",
+    "ko": "커넥터만 꽂으면 12·5·3.3V 중 말썽인 라인이 보여요."
+   },
+   "shadow": "res://models/shadows/psu_tester.png",
+   "view": [
+    28.0,
+    44.0
+   ]
+  },
+  {
+   "id": "programmer",
+   "cat": "diag",
+   "glb": "res://models/programmer.glb",
+   "thumb": "res://models/thumbs/programmer.png",
+   "name": {
+    "ru": "Программатор CH341A",
+    "en": "CH341A programmer",
+    "uk": "Програматор CH341A",
+    "es": "Programador CH341A",
+    "pt_BR": "Programador CH341A",
+    "de": "CH341A-Programmer",
+    "fr": "Programmateur CH341A",
+    "tr": "CH341A programlayıcı",
+    "pl": "Programator CH341A",
+    "zh_CN": "CH341A 编程器",
+    "ja": "CH341Aプログラマ",
+    "ko": "CH341A 프로그래머"
+   },
+   "desc": {
+    "ru": "Прищепка на микросхему BIOS — и прошивка льётся без паяльника. Проверь напряжение!",
+    "en": "Clip it onto the BIOS chip and flash it without soldering. Check the voltage!",
+    "uk": "Прищіпка на мікросхему BIOS — і прошивка ллється без паяльника. Перевір напругу!",
+    "es": "Pinza sobre el chip BIOS y a grabar sin soldar. ¡Revisa el voltaje!",
+    "pt_BR": "Prenda no chip da BIOS e grave sem solda. Confira a tensão!",
+    "de": "Clip auf den BIOS-Chip und ohne Löten flashen. Spannung prüfen!",
+    "fr": "Pince sur la puce BIOS et flashe sans souder. Vérifie la tension !",
+    "tr": "Klipsi BIOS çipine tak, lehimsiz yaz. Voltajı kontrol et!",
+    "pl": "Klips na kość BIOS i flashujesz bez lutowania. Sprawdź napięcie!",
+    "zh_CN": "夹子夹住 BIOS 芯片，不用焊接就能刷写。记得核对电压！",
+    "ja": "BIOSチップをクリップで挟めば、はんだなしで書き込み。電圧に注意！",
+    "ko": "BIOS 칩에 클립만 물리면 납땜 없이 플래시. 전압 확인!"
+   },
+   "shadow": "res://models/shadows/programmer.png",
+   "view": [
+    16.0,
+    40.0
+   ]
+  },
+  {
+   "id": "postcard",
+   "cat": "diag",
+   "glb": "res://models/postcard.glb",
+   "thumb": "res://models/thumbs/postcard.png",
+   "name": {
+    "ru": "POST-карта",
+    "en": "POST card",
+    "uk": "POST-карта",
+    "es": "Tarjeta POST",
+    "pt_BR": "Placa de diagnóstico POST",
+    "de": "POST-Karte",
+    "fr": "Carte POST",
+    "tr": "POST kartı",
+    "pl": "Karta POST",
+    "zh_CN": "主板诊断卡",
+    "ja": "POSTカード",
+    "ko": "POST 카드"
+   },
+   "desc": {
+    "ru": "Вставь в слот и смотри на код: компьютер сам расскажет, на чём споткнулся.",
+    "en": "Plug it into a slot and read the code: the PC tells you where it got stuck.",
+    "uk": "Встав у слот і дивись на код: комп'ютер сам розкаже, на чому спіткнувся.",
+    "es": "Conéctala a una ranura y lee el código: el PC te dice dónde se atasca.",
+    "pt_BR": "Encaixe no slot e leia o código: o PC conta onde travou.",
+    "de": "In den Slot stecken und den Code ablesen: Der PC verrät, wo er hängt.",
+    "fr": "Branche-la dans un slot et lis le code : le PC dit où il bloque.",
+    "tr": "Yuvaya tak, kodu oku: bilgisayar nerede takıldığını söylesin.",
+    "pl": "Włóż do slotu i czytaj kod: komputer sam powie, na czym utknął.",
+    "zh_CN": "插进插槽看代码，电脑会告诉你卡在哪一步。",
+    "ja": "スロットに挿してコードを見れば、どこで止まったか分かる。",
+    "ko": "슬롯에 꽂고 코드를 보면 PC가 어디서 멈췄는지 알려줘요."
+   },
+   "shadow": "res://models/shadows/postcard.png",
+   "view": [
+    24.0,
+    19.0
+   ]
+  }
+ ]
+}

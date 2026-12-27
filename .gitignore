@@ -1,0 +1,11 @@
+# signing keys must never be published
+keys/
+*.jks
+*.keystore
+*.pass
+*.apk
+*.idsig
+*.zip
+.godot/
+*.translation
+__pycache__/
