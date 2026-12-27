@@ -1,0 +1,2362 @@
+{
+ "case_beige": {
+  "bytes": 525364,
+  "hi": [
+   0.229,
+   0.4837,
+   0.1199
+  ],
+  "lo": [
+   -0.2228,
+   -0.0085,
+   -0.11
+  ],
+  "nodes": [
+   "FAN_f1",
+   "FAN_f2",
+   "FAN_r",
+   "body",
+   "cover0",
+   "cover1",
+   "filter",
+   "panel",
+   "wall_front",
+   "wall_top"
+  ],
+  "surfaces": 27,
+  "tris": 11772
+ },
+ "case_black": {
+  "bytes": 525364,
+  "hi": [
+   0.229,
+   0.4837,
+   0.1199
+  ],
+  "lo": [
+   -0.2228,
+   -0.0085,
+   -0.11
+  ],
+  "nodes": [
+   "FAN_f1",
+   "FAN_f2",
+   "FAN_r",
+   "body",
+   "cover0",
+   "cover1",
+   "filter",
+   "panel",
+   "wall_front",
+   "wall_top"
+  ],
+  "surfaces": 27,
+  "tris": 11772
+ },
+ "case_black_glass": {
+  "bytes": 456700,
+  "hi": [
+   0.229,
+   0.4837,
+   0.1199
+  ],
+  "lo": [
+   -0.2228,
+   -0.0085,
+   -0.11
+  ],
+  "nodes": [
+   "FAN_f1",
+   "FAN_f2",
+   "FAN_r",
+   "GLASS_side",
+   "body",
+   "cover0",
+   "cover1",
+   "filter",
+   "panel",
+   "wall_front",
+   "wall_top"
+  ],
+  "surfaces": 27,
+  "tris": 10738
+ },
+ "case_blue": {
+  "bytes": 525364,
+  "hi": [
+   0.229,
+   0.4837,
+   0.1199
+  ],
+  "lo": [
+   -0.2228,
+   -0.0085,
+   -0.11
+  ],
+  "nodes": [
+   "FAN_f1",
+   "FAN_f2",
+   "FAN_r",
+   "body",
+   "cover0",
+   "cover1",
+   "filter",
+   "panel",
+   "wall_front",
+   "wall_top"
+  ],
+  "surfaces": 27,
+  "tris": 11772
+ },
+ "case_blue_glass": {
+  "bytes": 456700,
+  "hi": [
+   0.229,
+   0.4837,
+   0.1199
+  ],
+  "lo": [
+   -0.2228,
+   -0.0085,
+   -0.11
+  ],
+  "nodes": [
+   "FAN_f1",
+   "FAN_f2",
+   "FAN_r",
+   "GLASS_side",
+   "body",
+   "cover0",
+   "cover1",
+   "filter",
+   "panel",
+   "wall_front",
+   "wall_top"
+  ],
+  "surfaces": 27,
+  "tris": 10738
+ },
+ "case_red": {
+  "bytes": 525364,
+  "hi": [
+   0.229,
+   0.4837,
+   0.1199
+  ],
+  "lo": [
+   -0.2228,
+   -0.0085,
+   -0.11
+  ],
+  "nodes": [
+   "FAN_f1",
+   "FAN_f2",
+   "FAN_r",
+   "body",
+   "cover0",
+   "cover1",
+   "filter",
+   "panel",
+   "wall_front",
+   "wall_top"
+  ],
+  "surfaces": 27,
+  "tris": 11772
+ },
+ "case_red_glass": {
+  "bytes": 456700,
+  "hi": [
+   0.229,
+   0.4837,
+   0.1199
+  ],
+  "lo": [
+   -0.2228,
+   -0.0085,
+   -0.11
+  ],
+  "nodes": [
+   "FAN_f1",
+   "FAN_f2",
+   "FAN_r",
+   "GLASS_side",
+   "body",
+   "cover0",
+   "cover1",
+   "filter",
+   "panel",
+   "wall_front",
+   "wall_top"
+  ],
+  "surfaces": 27,
+  "tris": 10738
+ },
+ "case_rgb_black": {
+  "bytes": 477024,
+  "hi": [
+   0.229,
+   0.4837,
+   0.1199
+  ],
+  "lo": [
+   -0.2226,
+   -0.0085,
+   -0.11
+  ],
+  "nodes": [
+   "FAN_f1",
+   "FAN_f2",
+   "FAN_r",
+   "GLASS_side",
+   "body",
+   "cover0",
+   "cover1",
+   "filter",
+   "panel",
+   "wall_front",
+   "wall_top"
+  ],
+  "surfaces": 29,
+  "tris": 11770
+ },
+ "case_rgb_white": {
+  "bytes": 477024,
+  "hi": [
+   0.229,
+   0.4837,
+   0.1199
+  ],
+  "lo": [
+   -0.2226,
+   -0.0085,
+   -0.11
+  ],
+  "nodes": [
+   "FAN_f1",
+   "FAN_f2",
+   "FAN_r",
+   "GLASS_side",
+   "body",
+   "cover0",
+   "cover1",
+   "filter",
+   "panel",
+   "wall_front",
+   "wall_top"
+  ],
+  "surfaces": 29,
+  "tris": 11770
+ },
+ "case_white": {
+  "bytes": 525364,
+  "hi": [
+   0.229,
+   0.4837,
+   0.1199
+  ],
+  "lo": [
+   -0.2228,
+   -0.0085,
+   -0.11
+  ],
+  "nodes": [
+   "FAN_f1",
+   "FAN_f2",
+   "FAN_r",
+   "body",
+   "cover0",
+   "cover1",
+   "filter",
+   "panel",
+   "wall_front",
+   "wall_top"
+  ],
+  "surfaces": 27,
+  "tris": 11772
+ },
+ "case_white_glass": {
+  "bytes": 456700,
+  "hi": [
+   0.229,
+   0.4837,
+   0.1199
+  ],
+  "lo": [
+   -0.2228,
+   -0.0085,
+   -0.11
+  ],
+  "nodes": [
+   "FAN_f1",
+   "FAN_f2",
+   "FAN_r",
+   "GLASS_side",
+   "body",
+   "cover0",
+   "cover1",
+   "filter",
+   "panel",
+   "wall_front",
+   "wall_top"
+  ],
+  "surfaces": 27,
+  "tris": 10738
+ },
+ "cool_aio240_black": {
+  "bytes": 283748,
+  "hi": [
+   0.159,
+   0.468,
+   0.096
+  ],
+  "lo": [
+   -0.12,
+   0.3282,
+   -0.083
+  ],
+  "nodes": [
+   "FAN_1",
+   "FAN_2",
+   "PUMP",
+   "RAD",
+   "TUBES"
+  ],
+  "surfaces": 15,
+  "tris": 7412
+ },
+ "cool_aio240_white": {
+  "bytes": 283748,
+  "hi": [
+   0.159,
+   0.468,
+   0.096
+  ],
+  "lo": [
+   -0.12,
+   0.3282,
+   -0.083
+  ],
+  "nodes": [
+   "FAN_1",
+   "FAN_2",
+   "PUMP",
+   "RAD",
+   "TUBES"
+  ],
+  "surfaces": 15,
+  "tris": 7412
+ },
+ "cool_aio360_black": {
+  "bytes": 355296,
+  "hi": [
+   0.187,
+   0.468,
+   0.096
+  ],
+  "lo": [
+   -0.207,
+   0.3282,
+   -0.083
+  ],
+  "nodes": [
+   "FAN_1",
+   "FAN_2",
+   "FAN_3",
+   "PUMP",
+   "RAD",
+   "TUBES"
+  ],
+  "surfaces": 17,
+  "tris": 9254
+ },
+ "cool_aio360_white": {
+  "bytes": 355296,
+  "hi": [
+   0.187,
+   0.468,
+   0.096
+  ],
+  "lo": [
+   -0.207,
+   0.3282,
+   -0.083
+  ],
+  "nodes": [
+   "FAN_1",
+   "FAN_2",
+   "FAN_3",
+   "PUMP",
+   "RAD",
+   "TUBES"
+  ],
+  "surfaces": 17,
+  "tris": 9254
+ },
+ "cool_dual_black": {
+  "bytes": 333900,
+  "hi": [
+   0.1535,
+   0.4426,
+   0.103
+  ],
+  "lo": [
+   0.0297,
+   0.2974,
+   -0.083
+  ],
+  "nodes": [
+   "FAN_1",
+   "FAN_2",
+   "body"
+  ],
+  "surfaces": 8,
+  "tris": 8816
+ },
+ "cool_dual_brown": {
+  "bytes": 333900,
+  "hi": [
+   0.1535,
+   0.4426,
+   0.103
+  ],
+  "lo": [
+   0.0297,
+   0.2974,
+   -0.083
+  ],
+  "nodes": [
+   "FAN_1",
+   "FAN_2",
+   "body"
+  ],
+  "surfaces": 8,
+  "tris": 8816
+ },
+ "cool_dual_silver": {
+  "bytes": 333900,
+  "hi": [
+   0.1535,
+   0.4426,
+   0.103
+  ],
+  "lo": [
+   0.0297,
+   0.2974,
+   -0.083
+  ],
+  "nodes": [
+   "FAN_1",
+   "FAN_2",
+   "body"
+  ],
+  "surfaces": 8,
+  "tris": 8816
+ },
+ "cool_stock_amd": {
+  "bytes": 181336,
+  "hi": [
+   0.1462,
+   0.4162,
+   -0.0305
+  ],
+  "lo": [
+   0.0539,
+   0.3238,
+   -0.083
+  ],
+  "nodes": [
+   "FAN_1",
+   "body"
+  ],
+  "surfaces": 7,
+  "tris": 3836
+ },
+ "cool_stock_intel": {
+  "bytes": 188016,
+  "hi": [
+   0.1472,
+   0.4172,
+   -0.0297
+  ],
+  "lo": [
+   0.053,
+   0.3228,
+   -0.0835
+  ],
+  "nodes": [
+   "FAN_1",
+   "body"
+  ],
+  "surfaces": 7,
+  "tris": 3587
+ },
+ "cool_tower_black": {
+  "bytes": 222988,
+  "hi": [
+   0.142,
+   0.4341,
+   0.0745
+  ],
+  "lo": [
+   0.058,
+   0.3059,
+   -0.083
+  ],
+  "nodes": [
+   "FAN_1",
+   "body"
+  ],
+  "surfaces": 6,
+  "tris": 5936
+ },
+ "cool_tower_silver": {
+  "bytes": 222988,
+  "hi": [
+   0.142,
+   0.4341,
+   0.0745
+  ],
+  "lo": [
+   0.058,
+   0.3059,
+   -0.083
+  ],
+  "nodes": [
+   "FAN_1",
+   "body"
+  ],
+  "surfaces": 6,
+  "tris": 5936
+ },
+ "cool_tower_white": {
+  "bytes": 222988,
+  "hi": [
+   0.142,
+   0.4341,
+   0.0745
+  ],
+  "lo": [
+   0.058,
+   0.3059,
+   -0.083
+  ],
+  "nodes": [
+   "FAN_1",
+   "body"
+  ],
+  "surfaces": 6,
+  "tris": 5936
+ },
+ "cpu_am4_athlon": {
+  "bytes": 272352,
+  "hi": [
+   0.1188,
+   0.3888,
+   -0.0679
+  ],
+  "lo": [
+   0.0812,
+   0.3512,
+   -0.0749
+  ],
+  "nodes": [
+   "body"
+  ],
+  "surfaces": 3,
+  "tris": 4193
+ },
+ "cpu_am4_r3": {
+  "bytes": 276856,
+  "hi": [
+   0.1188,
+   0.3888,
+   -0.0679
+  ],
+  "lo": [
+   0.0812,
+   0.3512,
+   -0.0749
+  ],
+  "nodes": [
+   "body"
+  ],
+  "surfaces": 3,
+  "tris": 4296
+ },
+ "cpu_am4_r5": {
+  "bytes": 276208,
+  "hi": [
+   0.1188,
+   0.3888,
+   -0.0679
+  ],
+  "lo": [
+   0.0812,
+   0.3512,
+   -0.0749
+  ],
+  "nodes": [
+   "body"
+  ],
+  "surfaces": 3,
+  "tris": 4278
+ },
+ "cpu_am4_r7": {
+  "bytes": 274192,
+  "hi": [
+   0.1188,
+   0.3888,
+   -0.0679
+  ],
+  "lo": [
+   0.0812,
+   0.3512,
+   -0.0749
+  ],
+  "nodes": [
+   "body"
+  ],
+  "surfaces": 3,
+  "tris": 4230
+ },
+ "cpu_am4_r9": {
+  "bytes": 276580,
+  "hi": [
+   0.1188,
+   0.3888,
+   -0.0679
+  ],
+  "lo": [
+   0.0812,
+   0.3512,
+   -0.0749
+  ],
+  "nodes": [
+   "body"
+  ],
+  "surfaces": 3,
+  "tris": 4286
+ },
+ "cpu_am5_r5": {
+  "bytes": 110424,
+  "hi": [
+   0.1188,
+   0.3888,
+   -0.0706
+  ],
+  "lo": [
+   0.0812,
+   0.3512,
+   -0.075
+  ],
+  "nodes": [
+   "body"
+  ],
+  "surfaces": 3,
+  "tris": 2726
+ },
+ "cpu_am5_r7": {
+  "bytes": 108300,
+  "hi": [
+   0.1188,
+   0.3888,
+   -0.0706
+  ],
+  "lo": [
+   0.0812,
+   0.3512,
+   -0.075
+  ],
+  "nodes": [
+   "body"
+  ],
+  "surfaces": 3,
+  "tris": 2678
+ },
+ "cpu_am5_r9": {
+  "bytes": 110688,
+  "hi": [
+   0.1188,
+   0.3888,
+   -0.0706
+  ],
+  "lo": [
+   0.0812,
+   0.3512,
+   -0.075
+  ],
+  "nodes": [
+   "body"
+  ],
+  "surfaces": 3,
+  "tris": 2734
+ },
+ "cpu_amd_fx": {
+  "bytes": 266776,
+  "hi": [
+   0.1188,
+   0.3888,
+   -0.0679
+  ],
+  "lo": [
+   0.0812,
+   0.3512,
+   -0.0749
+  ],
+  "nodes": [
+   "body"
+  ],
+  "surfaces": 3,
+  "tris": 4062
+ },
+ "cpu_intel_celeron": {
+  "bytes": 87304,
+  "hi": [
+   0.119,
+   0.3888,
+   -0.0706
+  ],
+  "lo": [
+   0.081,
+   0.3512,
+   -0.075
+  ],
+  "nodes": [
+   "body"
+  ],
+  "surfaces": 3,
+  "tris": 1927
+ },
+ "cpu_intel_core2": {
+  "bytes": 85312,
+  "hi": [
+   0.119,
+   0.3888,
+   -0.0706
+  ],
+  "lo": [
+   0.081,
+   0.3512,
+   -0.075
+  ],
+  "nodes": [
+   "body"
+  ],
+  "surfaces": 3,
+  "tris": 1883
+ },
+ "cpu_intel_i3": {
+  "bytes": 88060,
+  "hi": [
+   0.119,
+   0.3888,
+   -0.0706
+  ],
+  "lo": [
+   0.081,
+   0.3512,
+   -0.075
+  ],
+  "nodes": [
+   "body"
+  ],
+  "surfaces": 3,
+  "tris": 1945
+ },
+ "cpu_intel_i5": {
+  "bytes": 87304,
+  "hi": [
+   0.119,
+   0.3888,
+   -0.0706
+  ],
+  "lo": [
+   0.081,
+   0.3512,
+   -0.075
+  ],
+  "nodes": [
+   "body"
+  ],
+  "surfaces": 3,
+  "tris": 1927
+ },
+ "cpu_intel_i7": {
+  "bytes": 85288,
+  "hi": [
+   0.119,
+   0.3888,
+   -0.0706
+  ],
+  "lo": [
+   0.081,
+   0.3512,
+   -0.075
+  ],
+  "nodes": [
+   "body"
+  ],
+  "surfaces": 3,
+  "tris": 1879
+ },
+ "cpu_intel_i9": {
+  "bytes": 87568,
+  "hi": [
+   0.119,
+   0.3888,
+   -0.0706
+  ],
+  "lo": [
+   0.081,
+   0.3512,
+   -0.075
+  ],
+  "nodes": [
+   "body"
+  ],
+  "surfaces": 3,
+  "tris": 1935
+ },
+ "cpu_intel_pentium": {
+  "bytes": 86788,
+  "hi": [
+   0.119,
+   0.3888,
+   -0.0706
+  ],
+  "lo": [
+   0.081,
+   0.3512,
+   -0.075
+  ],
+  "nodes": [
+   "body"
+  ],
+  "surfaces": 3,
+  "tris": 1913
+ },
+ "cpu_intel_ultra": {
+  "bytes": 90796,
+  "hi": [
+   0.119,
+   0.3888,
+   -0.0706
+  ],
+  "lo": [
+   0.081,
+   0.3512,
+   -0.075
+  ],
+  "nodes": [
+   "body"
+  ],
+  "surfaces": 3,
+  "tris": 2005
+ },
+ "cpu_intel_xeon": {
+  "bytes": 82916,
+  "hi": [
+   0.119,
+   0.3888,
+   -0.0706
+  ],
+  "lo": [
+   0.081,
+   0.3512,
+   -0.075
+  ],
+  "nodes": [
+   "body"
+  ],
+  "surfaces": 3,
+  "tris": 1826
+ },
+ "gpu_1_amd": {
+  "bytes": 282256,
+  "hi": [
+   0.2114,
+   0.2685,
+   0.0349
+  ],
+  "lo": [
+   0.028,
+   0.1985,
+   -0.0756
+  ],
+  "nodes": [
+   "FAN_1",
+   "SEAL",
+   "body"
+  ],
+  "surfaces": 9,
+  "tris": 5505
+ },
+ "gpu_1_gtx": {
+  "bytes": 298348,
+  "hi": [
+   0.2114,
+   0.2685,
+   0.0349
+  ],
+  "lo": [
+   0.028,
+   0.1985,
+   -0.0756
+  ],
+  "nodes": [
+   "FAN_1",
+   "SEAL",
+   "body"
+  ],
+  "surfaces": 9,
+  "tris": 5865
+ },
+ "gpu_1_nv": {
+  "bytes": 298372,
+  "hi": [
+   0.2114,
+   0.2685,
+   0.0349
+  ],
+  "lo": [
+   0.028,
+   0.1985,
+   -0.0756
+  ],
+  "nodes": [
+   "FAN_1",
+   "SEAL",
+   "body"
+  ],
+  "surfaces": 9,
+  "tris": 5869
+ },
+ "gpu_2_amd": {
+  "bytes": 368420,
+  "hi": [
+   0.2114,
+   0.2685,
+   0.0349
+  ],
+  "lo": [
+   -0.034,
+   0.1985,
+   -0.0756
+  ],
+  "nodes": [
+   "FAN_1",
+   "FAN_2",
+   "SEAL",
+   "body"
+  ],
+  "surfaces": 11,
+  "tris": 7999
+ },
+ "gpu_2_gtx": {
+  "bytes": 384512,
+  "hi": [
+   0.2114,
+   0.2685,
+   0.0349
+  ],
+  "lo": [
+   -0.034,
+   0.1985,
+   -0.0756
+  ],
+  "nodes": [
+   "FAN_1",
+   "FAN_2",
+   "SEAL",
+   "body"
+  ],
+  "surfaces": 11,
+  "tris": 8359
+ },
+ "gpu_2_intel": {
+  "bytes": 371096,
+  "hi": [
+   0.2114,
+   0.2685,
+   0.0349
+  ],
+  "lo": [
+   -0.034,
+   0.1985,
+   -0.0756
+  ],
+  "nodes": [
+   "FAN_1",
+   "FAN_2",
+   "SEAL",
+   "body"
+  ],
+  "surfaces": 11,
+  "tris": 8049
+ },
+ "gpu_2_nv": {
+  "bytes": 384536,
+  "hi": [
+   0.2114,
+   0.2685,
+   0.0349
+  ],
+  "lo": [
+   -0.034,
+   0.1985,
+   -0.0756
+  ],
+  "nodes": [
+   "FAN_1",
+   "FAN_2",
+   "SEAL",
+   "body"
+  ],
+  "surfaces": 11,
+  "tris": 8363
+ },
+ "gpu_2_white": {
+  "bytes": 384536,
+  "hi": [
+   0.2114,
+   0.2685,
+   0.0349
+  ],
+  "lo": [
+   -0.034,
+   0.1985,
+   -0.0756
+  ],
+  "nodes": [
+   "FAN_1",
+   "FAN_2",
+   "SEAL",
+   "body"
+  ],
+  "surfaces": 11,
+  "tris": 8363
+ },
+ "gpu_3_amd": {
+  "bytes": 456632,
+  "hi": [
+   0.2114,
+   0.2685,
+   0.0349
+  ],
+  "lo": [
+   -0.104,
+   0.1985,
+   -0.0756
+  ],
+  "nodes": [
+   "FAN_1",
+   "FAN_2",
+   "FAN_3",
+   "SEAL",
+   "body"
+  ],
+  "surfaces": 13,
+  "tris": 10501
+ },
+ "gpu_3_nv": {
+  "bytes": 472748,
+  "hi": [
+   0.2114,
+   0.2685,
+   0.0349
+  ],
+  "lo": [
+   -0.104,
+   0.1985,
+   -0.0756
+  ],
+  "nodes": [
+   "FAN_1",
+   "FAN_2",
+   "FAN_3",
+   "SEAL",
+   "body"
+  ],
+  "surfaces": 13,
+  "tris": 10865
+ },
+ "gpu_3_white": {
+  "bytes": 472748,
+  "hi": [
+   0.2114,
+   0.2685,
+   0.0349
+  ],
+  "lo": [
+   -0.104,
+   0.1985,
+   -0.0756
+  ],
+  "nodes": [
+   "FAN_1",
+   "FAN_2",
+   "FAN_3",
+   "SEAL",
+   "body"
+  ],
+  "surfaces": 13,
+  "tris": 10865
+ },
+ "mb_am4_atx_black": {
+  "bytes": 749804,
+  "hi": [
+   0.2127,
+   0.45,
+   -0.0489
+  ],
+  "lo": [
+   -0.047,
+   0.142,
+   -0.0822
+  ],
+  "nodes": [
+   "body",
+   "latch_b0",
+   "latch_b1",
+   "latch_b2",
+   "latch_b3",
+   "latch_t0",
+   "latch_t1",
+   "latch_t2",
+   "latch_t3",
+   "lever",
+   "m2sink",
+   "pcie_latch"
+  ],
+  "surfaces": 20,
+  "tris": 13697
+ },
+ "mb_am4_atx_blue": {
+  "bytes": 749804,
+  "hi": [
+   0.2127,
+   0.45,
+   -0.0489
+  ],
+  "lo": [
+   -0.047,
+   0.142,
+   -0.0822
+  ],
+  "nodes": [
+   "body",
+   "latch_b0",
+   "latch_b1",
+   "latch_b2",
+   "latch_b3",
+   "latch_t0",
+   "latch_t1",
+   "latch_t2",
+   "latch_t3",
+   "lever",
+   "m2sink",
+   "pcie_latch"
+  ],
+  "surfaces": 20,
+  "tris": 13697
+ },
+ "mb_am4_atx_white": {
+  "bytes": 749804,
+  "hi": [
+   0.2127,
+   0.45,
+   -0.0489
+  ],
+  "lo": [
+   -0.047,
+   0.142,
+   -0.0822
+  ],
+  "nodes": [
+   "body",
+   "latch_b0",
+   "latch_b1",
+   "latch_b2",
+   "latch_b3",
+   "latch_t0",
+   "latch_t1",
+   "latch_t2",
+   "latch_t3",
+   "lever",
+   "m2sink",
+   "pcie_latch"
+  ],
+  "surfaces": 20,
+  "tris": 13697
+ },
+ "mb_am4_matx_black": {
+  "bytes": 737252,
+  "hi": [
+   0.2127,
+   0.45,
+   -0.0489
+  ],
+  "lo": [
+   -0.047,
+   0.1711,
+   -0.0822
+  ],
+  "nodes": [
+   "body",
+   "latch_b0",
+   "latch_b1",
+   "latch_b2",
+   "latch_b3",
+   "latch_t0",
+   "latch_t1",
+   "latch_t2",
+   "latch_t3",
+   "lever",
+   "m2sink",
+   "pcie_latch"
+  ],
+  "surfaces": 20,
+  "tris": 13477
+ },
+ "mb_am4_matx_blue": {
+  "bytes": 737252,
+  "hi": [
+   0.2127,
+   0.45,
+   -0.0489
+  ],
+  "lo": [
+   -0.047,
+   0.1711,
+   -0.0822
+  ],
+  "nodes": [
+   "body",
+   "latch_b0",
+   "latch_b1",
+   "latch_b2",
+   "latch_b3",
+   "latch_t0",
+   "latch_t1",
+   "latch_t2",
+   "latch_t3",
+   "lever",
+   "m2sink",
+   "pcie_latch"
+  ],
+  "surfaces": 20,
+  "tris": 13477
+ },
+ "mb_am4_matx_green": {
+  "bytes": 721904,
+  "hi": [
+   0.2127,
+   0.45,
+   -0.0489
+  ],
+  "lo": [
+   -0.047,
+   0.1711,
+   -0.0822
+  ],
+  "nodes": [
+   "body",
+   "latch_b0",
+   "latch_b1",
+   "latch_b2",
+   "latch_b3",
+   "latch_t0",
+   "latch_t1",
+   "latch_t2",
+   "latch_t3",
+   "lever",
+   "pcie_latch"
+  ],
+  "surfaces": 16,
+  "tris": 13193
+ },
+ "mb_am4_matx_white": {
+  "bytes": 737252,
+  "hi": [
+   0.2127,
+   0.45,
+   -0.0489
+  ],
+  "lo": [
+   -0.047,
+   0.1711,
+   -0.0822
+  ],
+  "nodes": [
+   "body",
+   "latch_b0",
+   "latch_b1",
+   "latch_b2",
+   "latch_b3",
+   "latch_t0",
+   "latch_t1",
+   "latch_t2",
+   "latch_t3",
+   "lever",
+   "m2sink",
+   "pcie_latch"
+  ],
+  "surfaces": 20,
+  "tris": 13477
+ },
+ "mb_am5_atx_black": {
+  "bytes": 752564,
+  "hi": [
+   0.2127,
+   0.45,
+   -0.0489
+  ],
+  "lo": [
+   -0.047,
+   0.142,
+   -0.0822
+  ],
+  "nodes": [
+   "body",
+   "latch_b0",
+   "latch_b1",
+   "latch_b2",
+   "latch_b3",
+   "latch_t0",
+   "latch_t1",
+   "latch_t2",
+   "latch_t3",
+   "lever",
+   "m2sink",
+   "pcie_latch",
+   "plate"
+  ],
+  "surfaces": 21,
+  "tris": 13661
+ },
+ "mb_am5_atx_white": {
+  "bytes": 752564,
+  "hi": [
+   0.2127,
+   0.45,
+   -0.0489
+  ],
+  "lo": [
+   -0.047,
+   0.142,
+   -0.0822
+  ],
+  "nodes": [
+   "body",
+   "latch_b0",
+   "latch_b1",
+   "latch_b2",
+   "latch_b3",
+   "latch_t0",
+   "latch_t1",
+   "latch_t2",
+   "latch_t3",
+   "lever",
+   "m2sink",
+   "pcie_latch",
+   "plate"
+  ],
+  "surfaces": 21,
+  "tris": 13661
+ },
+ "mb_am5_matx_black": {
+  "bytes": 740016,
+  "hi": [
+   0.2127,
+   0.45,
+   -0.0489
+  ],
+  "lo": [
+   -0.047,
+   0.1711,
+   -0.0822
+  ],
+  "nodes": [
+   "body",
+   "latch_b0",
+   "latch_b1",
+   "latch_b2",
+   "latch_b3",
+   "latch_t0",
+   "latch_t1",
+   "latch_t2",
+   "latch_t3",
+   "lever",
+   "m2sink",
+   "pcie_latch",
+   "plate"
+  ],
+  "surfaces": 21,
+  "tris": 13441
+ },
+ "mb_am5_matx_white": {
+  "bytes": 740016,
+  "hi": [
+   0.2127,
+   0.45,
+   -0.0489
+  ],
+  "lo": [
+   -0.047,
+   0.1711,
+   -0.0822
+  ],
+  "nodes": [
+   "body",
+   "latch_b0",
+   "latch_b1",
+   "latch_b2",
+   "latch_b3",
+   "latch_t0",
+   "latch_t1",
+   "latch_t2",
+   "latch_t3",
+   "lever",
+   "m2sink",
+   "pcie_latch",
+   "plate"
+  ],
+  "surfaces": 21,
+  "tris": 13441
+ },
+ "mb_lga_atx_black": {
+  "bytes": 751788,
+  "hi": [
+   0.2127,
+   0.45,
+   -0.0489
+  ],
+  "lo": [
+   -0.047,
+   0.142,
+   -0.0822
+  ],
+  "nodes": [
+   "body",
+   "latch_b0",
+   "latch_b1",
+   "latch_b2",
+   "latch_b3",
+   "latch_t0",
+   "latch_t1",
+   "latch_t2",
+   "latch_t3",
+   "lever",
+   "m2sink",
+   "pcie_latch",
+   "plate"
+  ],
+  "surfaces": 21,
+  "tris": 13640
+ },
+ "mb_lga_atx_blue": {
+  "bytes": 751788,
+  "hi": [
+   0.2127,
+   0.45,
+   -0.0489
+  ],
+  "lo": [
+   -0.047,
+   0.142,
+   -0.0822
+  ],
+  "nodes": [
+   "body",
+   "latch_b0",
+   "latch_b1",
+   "latch_b2",
+   "latch_b3",
+   "latch_t0",
+   "latch_t1",
+   "latch_t2",
+   "latch_t3",
+   "lever",
+   "m2sink",
+   "pcie_latch",
+   "plate"
+  ],
+  "surfaces": 21,
+  "tris": 13640
+ },
+ "mb_lga_atx_green": {
+  "bytes": 736440,
+  "hi": [
+   0.2127,
+   0.45,
+   -0.0489
+  ],
+  "lo": [
+   -0.047,
+   0.142,
+   -0.0822
+  ],
+  "nodes": [
+   "body",
+   "latch_b0",
+   "latch_b1",
+   "latch_b2",
+   "latch_b3",
+   "latch_t0",
+   "latch_t1",
+   "latch_t2",
+   "latch_t3",
+   "lever",
+   "pcie_latch",
+   "plate"
+  ],
+  "surfaces": 17,
+  "tris": 13356
+ },
+ "mb_lga_atx_white": {
+  "bytes": 751788,
+  "hi": [
+   0.2127,
+   0.45,
+   -0.0489
+  ],
+  "lo": [
+   -0.047,
+   0.142,
+   -0.0822
+  ],
+  "nodes": [
+   "body",
+   "latch_b0",
+   "latch_b1",
+   "latch_b2",
+   "latch_b3",
+   "latch_t0",
+   "latch_t1",
+   "latch_t2",
+   "latch_t3",
+   "lever",
+   "m2sink",
+   "pcie_latch",
+   "plate"
+  ],
+  "surfaces": 21,
+  "tris": 13640
+ },
+ "mb_lga_matx_black": {
+  "bytes": 739240,
+  "hi": [
+   0.2127,
+   0.45,
+   -0.0489
+  ],
+  "lo": [
+   -0.047,
+   0.1711,
+   -0.0822
+  ],
+  "nodes": [
+   "body",
+   "latch_b0",
+   "latch_b1",
+   "latch_b2",
+   "latch_b3",
+   "latch_t0",
+   "latch_t1",
+   "latch_t2",
+   "latch_t3",
+   "lever",
+   "m2sink",
+   "pcie_latch",
+   "plate"
+  ],
+  "surfaces": 21,
+  "tris": 13420
+ },
+ "mb_lga_matx_blue": {
+  "bytes": 739240,
+  "hi": [
+   0.2127,
+   0.45,
+   -0.0489
+  ],
+  "lo": [
+   -0.047,
+   0.1711,
+   -0.0822
+  ],
+  "nodes": [
+   "body",
+   "latch_b0",
+   "latch_b1",
+   "latch_b2",
+   "latch_b3",
+   "latch_t0",
+   "latch_t1",
+   "latch_t2",
+   "latch_t3",
+   "lever",
+   "m2sink",
+   "pcie_latch",
+   "plate"
+  ],
+  "surfaces": 21,
+  "tris": 13420
+ },
+ "mb_lga_matx_green": {
+  "bytes": 723888,
+  "hi": [
+   0.2127,
+   0.45,
+   -0.0489
+  ],
+  "lo": [
+   -0.047,
+   0.1711,
+   -0.0822
+  ],
+  "nodes": [
+   "body",
+   "latch_b0",
+   "latch_b1",
+   "latch_b2",
+   "latch_b3",
+   "latch_t0",
+   "latch_t1",
+   "latch_t2",
+   "latch_t3",
+   "lever",
+   "pcie_latch",
+   "plate"
+  ],
+  "surfaces": 17,
+  "tris": 13136
+ },
+ "mb_lga_matx_white": {
+  "bytes": 739240,
+  "hi": [
+   0.2127,
+   0.45,
+   -0.0489
+  ],
+  "lo": [
+   -0.047,
+   0.1711,
+   -0.0822
+  ],
+  "nodes": [
+   "body",
+   "latch_b0",
+   "latch_b1",
+   "latch_b2",
+   "latch_b3",
+   "latch_t0",
+   "latch_t1",
+   "latch_t2",
+   "latch_t3",
+   "lever",
+   "m2sink",
+   "pcie_latch",
+   "plate"
+  ],
+  "surfaces": 21,
+  "tris": 13420
+ },
+ "psu_basic_400": {
+  "bytes": 329436,
+  "hi": [
+   0.2142,
+   0.1,
+   0.0716
+  ],
+  "lo": [
+   0.0221,
+   0.0123,
+   -0.0922
+  ],
+  "nodes": [
+   "FAN_1",
+   "SEAL",
+   "body"
+  ],
+  "surfaces": 9,
+  "tris": 7201
+ },
+ "psu_basic_450": {
+  "bytes": 329160,
+  "hi": [
+   0.2142,
+   0.1,
+   0.0716
+  ],
+  "lo": [
+   0.0221,
+   0.0123,
+   -0.0922
+  ],
+  "nodes": [
+   "FAN_1",
+   "SEAL",
+   "body"
+  ],
+  "surfaces": 9,
+  "tris": 7191
+ },
+ "psu_basic_500": {
+  "bytes": 330444,
+  "hi": [
+   0.2142,
+   0.1,
+   0.0716
+  ],
+  "lo": [
+   0.0221,
+   0.0123,
+   -0.0922
+  ],
+  "nodes": [
+   "FAN_1",
+   "SEAL",
+   "body"
+  ],
+  "surfaces": 9,
+  "tris": 7225
+ },
+ "psu_basic_550": {
+  "bytes": 330168,
+  "hi": [
+   0.2142,
+   0.1,
+   0.0716
+  ],
+  "lo": [
+   0.0221,
+   0.0123,
+   -0.0922
+  ],
+  "nodes": [
+   "FAN_1",
+   "SEAL",
+   "body"
+  ],
+  "surfaces": 9,
+  "tris": 7215
+ },
+ "psu_basic_600": {
+  "bytes": 333492,
+  "hi": [
+   0.2142,
+   0.1,
+   0.0716
+  ],
+  "lo": [
+   0.0221,
+   0.0123,
+   -0.0922
+  ],
+  "nodes": [
+   "FAN_1",
+   "SEAL",
+   "body"
+  ],
+  "surfaces": 9,
+  "tris": 7301
+ },
+ "psu_basic_650": {
+  "bytes": 333216,
+  "hi": [
+   0.2142,
+   0.1,
+   0.0716
+  ],
+  "lo": [
+   0.0221,
+   0.0123,
+   -0.0922
+  ],
+  "nodes": [
+   "FAN_1",
+   "SEAL",
+   "body"
+  ],
+  "surfaces": 9,
+  "tris": 7291
+ },
+ "psu_modular_1000": {
+  "bytes": 389440,
+  "hi": [
+   0.2142,
+   0.1,
+   0.0716
+  ],
+  "lo": [
+   0.0562,
+   0.0123,
+   -0.0766
+  ],
+  "nodes": [
+   "FAN_1",
+   "SEAL",
+   "body"
+  ],
+  "surfaces": 8,
+  "tris": 7863
+ },
+ "psu_modular_550": {
+  "bytes": 391684,
+  "hi": [
+   0.2142,
+   0.1,
+   0.0716
+  ],
+  "lo": [
+   0.0562,
+   0.0123,
+   -0.0766
+  ],
+  "nodes": [
+   "FAN_1",
+   "SEAL",
+   "body"
+  ],
+  "surfaces": 8,
+  "tris": 7913
+ },
+ "psu_modular_650": {
+  "bytes": 394732,
+  "hi": [
+   0.2142,
+   0.1,
+   0.0716
+  ],
+  "lo": [
+   0.0562,
+   0.0123,
+   -0.0766
+  ],
+  "nodes": [
+   "FAN_1",
+   "SEAL",
+   "body"
+  ],
+  "surfaces": 8,
+  "tris": 7989
+ },
+ "psu_modular_750": {
+  "bytes": 388660,
+  "hi": [
+   0.2142,
+   0.1,
+   0.0716
+  ],
+  "lo": [
+   0.0562,
+   0.0123,
+   -0.0766
+  ],
+  "nodes": [
+   "FAN_1",
+   "SEAL",
+   "body"
+  ],
+  "surfaces": 8,
+  "tris": 7841
+ },
+ "psu_modular_850": {
+  "bytes": 397024,
+  "hi": [
+   0.2142,
+   0.1,
+   0.0716
+  ],
+  "lo": [
+   0.0562,
+   0.0123,
+   -0.0766
+  ],
+  "nodes": [
+   "FAN_1",
+   "SEAL",
+   "body"
+  ],
+  "surfaces": 8,
+  "tris": 8047
+ },
+ "psu_modular_white_750": {
+  "bytes": 388660,
+  "hi": [
+   0.2142,
+   0.1,
+   0.0716
+  ],
+  "lo": [
+   0.0562,
+   0.0123,
+   -0.0766
+  ],
+  "nodes": [
+   "FAN_1",
+   "SEAL",
+   "body"
+  ],
+  "surfaces": 8,
+  "tris": 7841
+ },
+ "ram_black": {
+  "bytes": 118176,
+  "hi": [
+   0.0438,
+   0.436,
+   -0.0415
+  ],
+  "lo": [
+   0.0162,
+   0.304,
+   -0.0765
+  ],
+  "nodes": [
+   "STICK_1",
+   "STICK_2"
+  ],
+  "surfaces": 6,
+  "tris": 1632
+ },
+ "ram_black_x1": {
+  "bytes": 61992,
+  "hi": [
+   0.0438,
+   0.436,
+   -0.0415
+  ],
+  "lo": [
+   0.0362,
+   0.304,
+   -0.0765
+  ],
+  "nodes": [
+   "STICK_1"
+  ],
+  "surfaces": 3,
+  "tris": 816
+ },
+ "ram_blue": {
+  "bytes": 118176,
+  "hi": [
+   0.0438,
+   0.436,
+   -0.0415
+  ],
+  "lo": [
+   0.0162,
+   0.304,
+   -0.0765
+  ],
+  "nodes": [
+   "STICK_1",
+   "STICK_2"
+  ],
+  "surfaces": 6,
+  "tris": 1632
+ },
+ "ram_blue_x1": {
+  "bytes": 61992,
+  "hi": [
+   0.0438,
+   0.436,
+   -0.0415
+  ],
+  "lo": [
+   0.0362,
+   0.304,
+   -0.0765
+  ],
+  "nodes": [
+   "STICK_1"
+  ],
+  "surfaces": 3,
+  "tris": 816
+ },
+ "ram_plain": {
+  "bytes": 179324,
+  "hi": [
+   0.0424,
+   0.436,
+   -0.0455
+  ],
+  "lo": [
+   0.0182,
+   0.304,
+   -0.0765
+  ],
+  "nodes": [
+   "STICK_1",
+   "STICK_2"
+  ],
+  "surfaces": 6,
+  "tris": 2328
+ },
+ "ram_plain_x1": {
+  "bytes": 93612,
+  "hi": [
+   0.0424,
+   0.436,
+   -0.0455
+  ],
+  "lo": [
+   0.0382,
+   0.304,
+   -0.0765
+  ],
+  "nodes": [
+   "STICK_1"
+  ],
+  "surfaces": 3,
+  "tris": 1164
+ },
+ "ram_red": {
+  "bytes": 118176,
+  "hi": [
+   0.0438,
+   0.436,
+   -0.0415
+  ],
+  "lo": [
+   0.0162,
+   0.304,
+   -0.0765
+  ],
+  "nodes": [
+   "STICK_1",
+   "STICK_2"
+  ],
+  "surfaces": 6,
+  "tris": 1632
+ },
+ "ram_red_x1": {
+  "bytes": 61992,
+  "hi": [
+   0.0438,
+   0.436,
+   -0.0415
+  ],
+  "lo": [
+   0.0362,
+   0.304,
+   -0.0765
+  ],
+  "nodes": [
+   "STICK_1"
+  ],
+  "surfaces": 3,
+  "tris": 816
+ },
+ "ram_rgb_black": {
+  "bytes": 129076,
+  "hi": [
+   0.0438,
+   0.436,
+   -0.0363
+  ],
+  "lo": [
+   0.0162,
+   0.304,
+   -0.0765
+  ],
+  "nodes": [
+   "STICK_1",
+   "STICK_2"
+  ],
+  "surfaces": 8,
+  "tris": 1880
+ },
+ "ram_rgb_black_x1": {
+  "bytes": 67960,
+  "hi": [
+   0.0438,
+   0.436,
+   -0.0363
+  ],
+  "lo": [
+   0.0362,
+   0.304,
+   -0.0765
+  ],
+  "nodes": [
+   "STICK_1"
+  ],
+  "surfaces": 4,
+  "tris": 940
+ },
+ "ram_rgb_white": {
+  "bytes": 129076,
+  "hi": [
+   0.0438,
+   0.436,
+   -0.0363
+  ],
+  "lo": [
+   0.0162,
+   0.304,
+   -0.0765
+  ],
+  "nodes": [
+   "STICK_1",
+   "STICK_2"
+  ],
+  "surfaces": 8,
+  "tris": 1880
+ },
+ "ram_rgb_white_x1": {
+  "bytes": 67960,
+  "hi": [
+   0.0438,
+   0.436,
+   -0.0363
+  ],
+  "lo": [
+   0.0362,
+   0.304,
+   -0.0765
+  ],
+  "nodes": [
+   "STICK_1"
+  ],
+  "surfaces": 4,
+  "tris": 940
+ },
+ "ram_white": {
+  "bytes": 118176,
+  "hi": [
+   0.0438,
+   0.436,
+   -0.0415
+  ],
+  "lo": [
+   0.0162,
+   0.304,
+   -0.0765
+  ],
+  "nodes": [
+   "STICK_1",
+   "STICK_2"
+  ],
+  "surfaces": 6,
+  "tris": 1632
+ },
+ "ram_white_x1": {
+  "bytes": 61992,
+  "hi": [
+   0.0438,
+   0.436,
+   -0.0415
+  ],
+  "lo": [
+   0.0362,
+   0.304,
+   -0.0765
+  ],
+  "nodes": [
+   "STICK_1"
+  ],
+  "surfaces": 3,
+  "tris": 816
+ },
+ "sto_hdd_black": {
+  "bytes": 100420,
+  "hi": [
+   -0.053,
+   0.0465,
+   0.0518
+  ],
+  "lo": [
+   -0.203,
+   0.0192,
+   -0.0505
+  ],
+  "nodes": [
+   "body"
+  ],
+  "surfaces": 4,
+  "tris": 1918
+ },
+ "sto_hdd_blue": {
+  "bytes": 100420,
+  "hi": [
+   -0.053,
+   0.0465,
+   0.0518
+  ],
+  "lo": [
+   -0.203,
+   0.0192,
+   -0.0505
+  ],
+  "nodes": [
+   "body"
+  ],
+  "surfaces": 4,
+  "tris": 1918
+ },
+ "sto_hdd_green": {
+  "bytes": 100420,
+  "hi": [
+   -0.053,
+   0.0465,
+   0.0518
+  ],
+  "lo": [
+   -0.203,
+   0.0192,
+   -0.0505
+  ],
+  "nodes": [
+   "body"
+  ],
+  "surfaces": 4,
+  "tris": 1918
+ },
+ "sto_hdd_red": {
+  "bytes": 100420,
+  "hi": [
+   -0.053,
+   0.0465,
+   0.0518
+  ],
+  "lo": [
+   -0.203,
+   0.0192,
+   -0.0505
+  ],
+  "nodes": [
+   "body"
+  ],
+  "surfaces": 4,
+  "tris": 1918
+ },
+ "sto_nvme_basic": {
+  "bytes": 28192,
+  "hi": [
+   0.1355,
+   0.3158,
+   -0.0724
+  ],
+  "lo": [
+   0.0493,
+   0.2942,
+   -0.0756
+  ],
+  "nodes": [
+   "body"
+  ],
+  "surfaces": 4,
+  "tris": 398
+ },
+ "sto_nvme_black": {
+  "bytes": 28192,
+  "hi": [
+   0.1355,
+   0.3158,
+   -0.0724
+  ],
+  "lo": [
+   0.0493,
+   0.2942,
+   -0.0756
+  ],
+  "nodes": [
+   "body"
+  ],
+  "surfaces": 4,
+  "tris": 398
+ },
+ "sto_nvme_sink": {
+  "bytes": 29232,
+  "hi": [
+   0.1355,
+   0.3158,
+   -0.072
+  ],
+  "lo": [
+   0.0493,
+   0.2942,
+   -0.0756
+  ],
+  "nodes": [
+   "body"
+  ],
+  "surfaces": 3,
+  "tris": 422
+ },
+ "sto_ssd_black": {
+  "bytes": 44820,
+  "hi": [
+   -0.077,
+   0.0292,
+   0.035
+  ],
+  "lo": [
+   -0.18,
+   0.0192,
+   -0.035
+  ],
+  "nodes": [
+   "body"
+  ],
+  "surfaces": 4,
+  "tris": 891
+ },
+ "sto_ssd_blue": {
+  "bytes": 44820,
+  "hi": [
+   -0.077,
+   0.0292,
+   0.035
+  ],
+  "lo": [
+   -0.18,
+   0.0192,
+   -0.035
+  ],
+  "nodes": [
+   "body"
+  ],
+  "surfaces": 4,
+  "tris": 891
+ },
+ "sto_ssd_red": {
+  "bytes": 44820,
+  "hi": [
+   -0.077,
+   0.0292,
+   0.035
+  ],
+  "lo": [
+   -0.18,
+   0.0192,
+   -0.035
+  ],
+  "nodes": [
+   "body"
+  ],
+  "surfaces": 4,
+  "tris": 891
+ },
+ "sto_ssd_silver": {
+  "bytes": 44820,
+  "hi": [
+   -0.077,
+   0.0292,
+   0.035
+  ],
+  "lo": [
+   -0.18,
+   0.0192,
+   -0.035
+  ],
+  "nodes": [
+   "body"
+  ],
+  "surfaces": 4,
+  "tris": 891
+ }
+}

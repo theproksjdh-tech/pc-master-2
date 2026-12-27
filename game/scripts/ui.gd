@@ -4,27 +4,31 @@ extends RefCounted
 ## The function names and arguments match the UI class of the main game, so screens and minigames written
 ## against this file move into the game unchanged. Do not change a signature.
 
-const BG := Color("dde5f0")
-const PANEL := Color("edf2fb")
-const CARD := Color("ffffff")
-const CARD2 := Color("d9e5fb")
-const LINE := Color(0.11, 0.16, 0.3, 0.09)
-const ACCENT := Color("2f8cff")
-const ACCENT_B := Color("5b5cf0")
-const ACCENT2 := Color("10a5e8")
-const GREEN := Color("22b45e")
-const WARN := Color("f08c00")
-const GOLD := Color("ffbf1f")
-const MONEY := Color("16a34a")
-const DANGER := Color("ef4a52")
-const PURPLE := Color("8b5cf6")
-const TEXT := Color("1d2742")
-const MUTED := Color("6b7896")
-const DARK := Color("162038")
-const ON_DARK := Color("f4f7fc")
+const BG := Color("15191c")
+const PANEL := Color("1b2024")
+const CARD := Color("242a2e")
+const CARD2 := Color("343d41")
+const LINE := Color(1, 1, 1, 0.08)
+## text on light fills, disabled button face, plate behind part pictures
+const INK := Color("161c12")
+const OFF := Color("2b3236")
+const PLATE := Color("39434a")
+const ACCENT := Color("dfe7df")
+const ACCENT_B := Color("3b494b")
+const ACCENT2 := Color("4a5b5d")
+const GREEN := Color("c5f04a")
+const WARN := Color("ffb43d")
+const GOLD := Color("ffd24a")
+const MONEY := Color("c5f04a")
+const DANGER := Color("ff6a4d")
+const PURPLE := Color("b7a8ff")
+const TEXT := Color("f1f4ee")
+const MUTED := Color("9caaa6")
+const DARK := Color("0d1012")
+const ON_DARK := Color("f4f7f2")
 
 const CAT_ICONS := {"case": "pc-case", "mb": "circuit-board", "cpu": "cpu", "cool": "fan", "ram": "memory-stick", "gpu": "gpu", "sto": "hard-drive", "psu": "plug-zap"}
-const CAT_COLORS := {"case": Color("64748b"), "mb": Color("22b45e"), "cpu": Color("f08c00"), "cool": Color("10a5e8"), "ram": Color("8b5cf6"), "gpu": Color("ef4a52"), "sto": Color("2f8cff"), "psu": Color("e0a100")}
+const CAT_COLORS := {"case": Color("a9b6b8"), "mb": Color("7fdc8b"), "cpu": Color("ffb43d"), "cool": Color("6fd6f2"), "ram": Color("b7a8ff"), "gpu": Color("ff8268"), "sto": Color("8ab8ff"), "psu": Color("ffd24a")}
 
 static var font_body: Font
 static var font_bold: Font
@@ -47,7 +51,7 @@ static func load_fonts() -> void:
 	bold.variation_opentype = {wght: 700}
 	font_body = body
 	font_bold = bold
-	font_title = load("res://art/fonts/RussoOne-Regular.ttf")
+	font_title = bold
 
 
 # ---------------------------------------------------------------- style boxes
@@ -66,7 +70,7 @@ static func box(color: Color, radius := 16, pad := 14, border := Color(0, 0, 0, 
 
 static func shadow_box(color := CARD, radius := 22, pad := 18, lift := 4) -> StyleBoxFlat:
 	var s := box(color, radius, pad)
-	s.shadow_color = Color(0.07, 0.12, 0.25, 0.16)
+	s.shadow_color = Color(0, 0, 0, 0.22)
 	s.shadow_size = lift * 2
 	s.shadow_offset = Vector2(0, lift)
 	return s
@@ -89,18 +93,20 @@ static func grad_box(c1: Color, c2: Color, radius := 16, pad := 14) -> StyleBoxT
 	return s
 
 
-## A "3D" button face: the colour with a darker rim along the bottom; pressed sinks by a few pixels.
+## Flat button face; pressed gets slightly darker.
 static func chunky(color: Color, radius := 20, pad := 16, pressed := false) -> StyleBoxTexture:
 	var key := "%s/%d/%d/%s" % [color.to_html(), radius, pad, pressed]
 	if _chunky_cache.has(key):
 		return _chunky_cache[key]
-	var lift := 6
+	var lift := 0
 	var w := radius * 2 + 8
 	var h := radius * 2 + 8 + lift
 	var img := Image.create(w, h, false, Image.FORMAT_RGBA8)
 	var rim := color.darkened(0.28)
-	var top := color.lightened(0.12)
-	var face_off := lift - 2 if pressed else 0
+	if pressed:
+		color = color.darkened(0.12)
+	var top := color
+	var face_off := 0
 	var face_h := h - lift
 	for y in h:
 		for x in w:
@@ -173,7 +179,7 @@ static func make_theme() -> Theme:
 	th.set_stylebox("normal", "Button", chunky(CARD2, 18, 14))
 	th.set_stylebox("hover", "Button", chunky(CARD2, 18, 14))
 	th.set_stylebox("pressed", "Button", chunky(CARD2, 18, 14, true))
-	th.set_stylebox("disabled", "Button", chunky(Color("c9d1de"), 18, 14))
+	th.set_stylebox("disabled", "Button", chunky(OFF, 18, 14))
 	th.set_stylebox("focus", "Button", StyleBoxEmpty.new())
 	th.set_color("font_color", "Button", TEXT)
 	th.set_color("font_hover_color", "Button", TEXT)
@@ -182,13 +188,13 @@ static func make_theme() -> Theme:
 	th.set_color("font_disabled_color", "Button", Color(TEXT, 0.45))
 	th.set_font("font", "Button", font_bold)
 	var track := box(Color(0, 0, 0, 0), 4, 0)
-	var grab := box(Color(0.11, 0.16, 0.3, 0.18), 4, 0)
+	var grab := box(Color(1, 1, 1, 0.2), 4, 0)
 	for k in ["VScrollBar", "HScrollBar"]:
 		th.set_stylebox("scroll", k, track)
 		th.set_stylebox("grabber", k, grab)
 		th.set_stylebox("grabber_highlight", k, grab)
 		th.set_stylebox("grabber_pressed", k, grab)
-	th.set_stylebox("slider", "HSlider", _slider_box(Color("c6d3ea")))
+	th.set_stylebox("slider", "HSlider", _slider_box(CARD2))
 	th.set_stylebox("grabber_area", "HSlider", _slider_box(ACCENT))
 	th.set_stylebox("grabber_area_highlight", "HSlider", _slider_box(ACCENT))
 	th.set_icon("grabber", "HSlider", _circle_tex(36, ACCENT))
@@ -307,14 +313,14 @@ static func cjk() -> bool:
 
 
 static func is_light(c: Color) -> bool:
-	return c.get_luminance() > 0.6
+	return c.get_luminance() > 0.5
 
 
 static func color_button(b: Button, color: Color) -> void:
 	b.add_theme_stylebox_override("normal", chunky(color, 18, 14))
 	b.add_theme_stylebox_override("hover", chunky(color, 18, 14))
 	b.add_theme_stylebox_override("pressed", chunky(color, 18, 14, true))
-	b.add_theme_stylebox_override("disabled", chunky(color.lerp(Color("c9d1de"), 0.65), 18, 14))
+	b.add_theme_stylebox_override("disabled", chunky(color.lerp(OFF, 0.65), 18, 14))
 	var fc := ink(color)
 	for k in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
 		b.add_theme_color_override(k, fc)
@@ -358,8 +364,8 @@ static func ribbon_card(title_text: String, color: Color, icon_name := "") -> Ar
 	h.alignment = BoxContainer.ALIGNMENT_CENTER
 	rib.add_child(h)
 	if icon_name != "":
-		h.add_child(icon(icon_name, ON_DARK, 34))
-	h.add_child(title(title_text, 30, ON_DARK))
+		h.add_child(icon(icon_name, ink(color), 34))
+	h.add_child(title(title_text, 30, ink(color)))
 	var m := MarginContainer.new()
 	for k in ["margin_left", "margin_right", "margin_top", "margin_bottom"]:
 		m.add_theme_constant_override(k, 20)
@@ -445,14 +451,14 @@ static func bar(value: float, color := ACCENT, h := 12) -> ProgressBar:
 	p.value = value
 	p.show_percentage = false
 	p.custom_minimum_size.y = h
-	p.add_theme_stylebox_override("background", box(Color(0.11, 0.16, 0.3, 0.1), h / 2, 0))
+	p.add_theme_stylebox_override("background", box(Color(1, 1, 1, 0.1), h / 2, 0))
 	p.add_theme_stylebox_override("fill", box(color, h / 2, 0))
 	return p
 
 
 ## Readable text colour on top of a fill.
 static func ink(c: Color) -> Color:
-	return TEXT if is_light(c) else Color.WHITE
+	return INK if is_light(c) else TEXT
 
 
 static func badge(text: String, color: Color, sz := 18, icon_name := "") -> PanelContainer:
@@ -468,8 +474,8 @@ static func badge(text: String, color: Color, sz := 18, icon_name := "") -> Pane
 	var h := hbox(6)
 	p.add_child(h)
 	if icon_name != "":
-		h.add_child(icon(icon_name, color.darkened(0.15), sz))
-	h.add_child(label(text, sz, color.darkened(0.25), false, font_bold))
+		h.add_child(icon(icon_name, color, sz))
+	h.add_child(label(text, sz, color.lightened(0.15), false, font_bold))
 	return p
 
 
@@ -548,7 +554,7 @@ static func thumb(id: String, sz := 96) -> Control:
 	var p: Dictionary = Data.parts.get(id, {})
 	var cat: String = p.get("cat", "case")
 	var disc := PanelContainer.new()
-	disc.add_theme_stylebox_override("panel", box(Color(CAT_COLORS[cat], 0.13), 16, 4))
+	disc.add_theme_stylebox_override("panel", box(PLATE, 16, 4))
 	disc.custom_minimum_size = Vector2(sz, sz)
 	disc.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	disc.mouse_filter = Control.MOUSE_FILTER_IGNORE

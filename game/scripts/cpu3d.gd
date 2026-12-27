@@ -4,6 +4,7 @@ extends Control
 ## wipe the old paste off the CPU lid and the cooler base (dry towel, then alcohol) → apply fresh paste
 ## in a pattern → put the cooler back and check the spread → tighten crosswise → plug the fan back in.
 ## mode "paste" (cooler install) runs only the paste step on a bare CPU.
+## mode "remove" (cooler removal) stops after wiping the lid; if the CPU came out with the cooler it ends at once.
 
 signal done(result)
 
@@ -77,7 +78,7 @@ func _ready() -> void:
 	if mode == "paste" or _cool == null:
 		_steps = ["paste"]
 	else:
-		_steps = ["unplug", "screws", "lift", "wipe_cpu", "wipe_base", "paste", "mount", "screws_in", "plug"]
+		_steps = ["unplug", "screws", "lift", "wipe_cpu"] if mode == "remove" else ["unplug", "screws", "lift", "wipe_cpu", "wipe_base", "paste", "mount", "screws_in", "plug"]
 		_cool_xf = _cool.transform
 	_setup_masks()
 	var gh: Node3D = world.extras.get("ghost")
@@ -93,7 +94,7 @@ func _ready() -> void:
 	var top := UI.mg_header(self)
 	var th := UI.hbox(10)
 	top.add_child(th)
-	_title = UI.title(tr("CPU_TITLE"), 26)
+	_title = UI.title(tr("CPU_TITLE") if mode != "remove" else tr("FL_T_REMOVE") + " · " + UI.cat_name("cool"), 26)
 	_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	th.add_child(_title)
 	_bar = UI.bar(0.0, UI.GREEN, 12)
@@ -340,6 +341,8 @@ func _enter() -> void:
 
 func _advance() -> void:
 	_si += 1
+	if mode == "remove" and _pins_bent:
+		_si = _steps.size()
 	Sfx.play("snap")
 	_enter()
 

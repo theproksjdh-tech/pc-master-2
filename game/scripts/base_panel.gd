@@ -95,6 +95,7 @@ func _frame_full() -> void:
 	add_child(col)
 	var c := accent()
 	_head = Kit.header(c.lightened(0.08), Kit.deep(c, 0.46), func(): _back())
+	(_head.back as Control).add_to_group("tut:back")
 	col.add_child(_head.node)
 	var pill := money_pill(Game.money)
 	_money_label = pill.get_meta("label")
@@ -124,6 +125,7 @@ func _frame_sheet() -> void:
 	bar.offset_top = M
 	add_child(bar)
 	var back := UI.icon_button("arrow-left", func(): _back(), UI.CARD, 80, UI.TEXT)
+	back.add_to_group("tut:back")
 	bar.add_child(back)
 	var tp := PanelContainer.new()
 	tp.add_theme_stylebox_override("panel", UI.shadow_box(UI.CARD, 30, 14, 3))
@@ -274,8 +276,27 @@ static func client_color(o: Dictionary) -> Color:
 	return Color.from_hsv(fposmod(float(o.get("hue", 0.58)), 1.0), 0.6, 0.78)
 
 
-static func name_color(n: String) -> Color:
-	return Color.from_hsv(fposmod(float(hash(n)) * 0.000137, 1.0), 0.6, 0.78)
+static func name_color(client: String) -> Color:
+	var hue := float(hash(client)) * 0.000137
+	if Data.CLIENTS.has(client):
+		hue = float(Data.CLIENTS[client].hue)
+	return Color.from_hsv(fposmod(hue, 1.0), 0.6, 0.78)
+
+
+## Clients are ids that double as translation keys (NM_GALYA).
+static func who(client: String) -> String:
+	return String(TranslationServer.translate(client))
+
+
+## The name of a fault the player has found: what it looks like under the microscope.
+static func fault_name(f: String) -> String:
+	var sign: String = Data.FAULT_SIGN.get(f, "")
+	if sign != "":
+		var key := "SIGN_" + sign.to_upper()
+		var t := String(TranslationServer.translate(key))
+		if t != key:
+			return t
+	return String(TranslationServer.translate("BROKEN"))
 
 
 static func clock(minute: int) -> String:
@@ -325,8 +346,7 @@ static func part_state(inst: Dictionary) -> Dictionary:
 	var broken: bool = inst.get("b", false)
 	var f: String = inst.get("f", "")
 	if known and broken:
-		var txt: String = String(TranslationServer.translate("FAULT_" + f.to_upper())) if f != "" else String(TranslationServer.translate("BROKEN"))
-		return {"text": txt, "color": UI.DANGER, "icon": "triangle-alert"}
+		return {"text": fault_name(f), "color": UI.DANGER, "icon": "triangle-alert"}
 	if known:
 		return {"text": String(TranslationServer.translate("TESTED_OK")), "color": UI.GREEN, "icon": "circle-check"}
 	if inst.get("sus", false):
@@ -381,9 +401,13 @@ static func part_row(inst: Dictionary, right: Control, cb: Callable) -> Control:
 
 ## Value of an inventory part when sold on the spot (what quick_sell() pays).
 static func sell_price(inst: Dictionary) -> int:
-	if Game.has_method("quick_price"):
-		return int(Game.call("quick_price", inst))
-	return int(float(Game.value(inst)) * 0.6)
+	return Game.quick_sell_price(inst)
+
+
+## True while the part belongs to a client whose computer is still here.
+static func is_clients(inst: Dictionary) -> bool:
+	var owner_uid := int(inst.get("cl", -1))
+	return owner_uid >= 0 and not Game.find_pc(owner_uid).is_empty()
 
 
 ## Flags that mean "everything is screwed in and plugged": used when no 3D install flow is available.
@@ -445,6 +469,7 @@ func show_part(inst: Dictionary, pc: Dictionary = {}) -> void:
 	add.call(UI.button(tr("SH_INSPECT"), func(): _inspect(inst, pc), UI.ACCENT, 88, 22, "eye"), "inspect")
 	if not (Data.REPAIR_METHODS.get(cat, []) as Array).is_empty():
 		add.call(UI.button(tr("SH_REPAIR"), func(): _repair(inst), UI.PURPLE, 88, 22, "microscope"), "repair")
+	add.call(UI.button(tr("SH_TEST_PART"), func(): _test_part(inst, pc), UI.CARD, 88, 22, "activity"), "testpart")
 	if not pc.is_empty():
 		add.call(UI.button(tr("SH_REMOVE"), func(): _remove(pc, cat), UI.CARD, 88, 22, "package-open"), "remove")
 		add.call(UI.button(tr("SH_REPLACE"), func(): _replace(pc, cat), UI.CARD, 88, 22, "refresh-cw"), "replace")
@@ -452,8 +477,13 @@ func show_part(inst: Dictionary, pc: Dictionary = {}) -> void:
 		var bench := Game.bench()
 		if not bench.is_empty() and not (bench.parts as Dictionary).has(cat) and Game.fit_error(bench, inst) == "":
 			add.call(UI.button(tr("SH_INSTALL"), func(): _install(bench, inst, cat), UI.GREEN, 88, 22, "check"), "install")
-		var price := sell_price(inst)
-		add.call(UI.button(tr("SH_SELL").format({"p": UI.money(price)}), func(): _ask_sell(inst), UI.CARD, 88, 20, "hand-coins"), "")
+		if is_clients(inst):
+			v.add_child(state_line({"text": tr("SH_CLIENT_PART"), "color": UI.ACCENT_B, "icon": "handshake"}, 18))
+		else:
+			if cat == "gpu" and Game.tools.has("hotair"):
+				add.call(UI.button(tr("SH_SALVAGE"), func(): _ask_salvage(inst), UI.CARD, 88, 20, "cpu"), "")
+			var price := sell_price(inst)
+			add.call(UI.button(tr("SH_SELL").format({"p": UI.money(price)}), func(): _ask_sell(inst), UI.CARD, 88, 20, "hand-coins"), "")
 	v.add_child(UI.button(tr("CLOSE"), func(): Kit.close_sheet(sheet), UI.CARD2, 80, 22))
 
 
@@ -467,7 +497,7 @@ func _inspect(inst: Dictionary, pc: Dictionary) -> void:
 	mark_dirty()
 	if main:
 		main.refresh_world()
-		var text: String = tr("FAULT_" + f.to_upper()) if f != "" else tr("SH_INSPECT_CLEAN")
+		var text: String = fault_name(f) if f != "" else tr("SH_INSPECT_CLEAN")
 		if (cat == "gpu" or cat == "psu") and int(inst.get("s", -1)) >= 0:
 			text += "\n" + (tr("SEAL_OK") if int(inst.get("s", -1)) == 1 else tr("SEAL_BROKEN"))
 		main.dialog(Data.short_name(str(inst.id)), text, [[tr("OK"), func(): show_part(inst, pc), UI.ACCENT]],
@@ -480,25 +510,68 @@ func _repair(inst: Dictionary) -> void:
 		main.repair(inst)
 
 
+func _test_part(inst: Dictionary, pc: Dictionary) -> void:
+	var r: Dictionary = Game.test_part(inst)     # the game says what came out of it
+	if not r.get("done", false):
+		return
+	Kit.close_sheet(sheet)
+	mark_dirty()
+	if main:
+		main.refresh_world()
+	show_part(inst, pc)
+
+
+func _was_in(inst: Dictionary, pc: Dictionary) -> bool:
+	return int(inst.get("cl", -1)) == int(pc.get("uid", -2))
+
+
+## Best candidate first: fits, not known to be broken, not the one just taken out, then new.
+func _pick_rank(inst: Dictionary, pc: Dictionary) -> int:
+	var r := 0
+	if Game.fit_error(pc, inst) == "":
+		r += 16
+	if not (inst.get("k", false) and inst.get("b", false)):
+		r += 8
+	if not _was_in(inst, pc):
+		r += 4
+	if int(inst.get("c", 100)) >= 99:
+		r += 2
+	return r
+
+
 func _remove(pc: Dictionary, cat: String) -> void:
 	Kit.close_sheet(sheet)
-	Game.uninstall(pc, cat)
-	Sfx.play("flip")
-	Sfx.vibrate(20)
-	if main:
-		main.toast(tr("SH_REMOVED"), "info")
-		main.refresh_world()
-	mark_dirty()
+	_take_out(pc, cat, false)
 
 
 func _replace(pc: Dictionary, cat: String) -> void:
 	Kit.close_sheet(sheet)
-	Game.uninstall(pc, cat)
-	Sfx.play("flip")
+	_take_out(pc, cat, true)
+
+
+func _take_out(pc: Dictionary, cat: String, then_pick: bool) -> void:
+	var err: String = Game.uninstall_error(pc, cat)
+	if err != "":
+		if main:
+			main.toast(tr(err), "warn")
+		Sfx.play("bad")
+		return
 	if main:
-		main.refresh_world()
+		var panel := self
+		main.start_flow("remove", pc, {}, cat, func(ok: bool):
+			if ok and then_pick and is_instance_valid(panel):
+				panel.show_picker(pc, cat))
 	mark_dirty()
-	show_picker(pc, cat)
+
+
+func _ask_salvage(inst: Dictionary) -> void:
+	if not main:
+		return
+	main.dialog(tr("SH_SALVAGE_Q"), Data.short_name(str(inst.id)), [[tr("SH_SALVAGE"), func():
+		Kit.close_sheet(sheet)
+		if Game.salvage_chip(inst):
+			Sfx.play("snap")
+		mark_dirty(), UI.GREEN], [tr("CANCEL"), func(): pass, UI.CARD2]], true, "cpu")
 
 
 func _ask_sell(inst: Dictionary) -> void:
@@ -535,6 +608,7 @@ func show_picker(pc: Dictionary, cat: String) -> void:
 	for i in Game.inventory:
 		if str(Game.part(i).get("cat", "")) == cat:
 			list.append(i)
+	list.sort_custom(func(a, b): return _pick_rank(a, pc) > _pick_rank(b, pc))
 	if list.is_empty():
 		v.add_child(Kit.empty_state(UI.CAT_ICONS[cat], UI.CAT_COLORS[cat], tr("SH_PICK_EMPTY"), tr("SH_PICK_EMPTY_D")))
 	else:
@@ -550,16 +624,24 @@ func show_picker(pc: Dictionary, cat: String) -> void:
 			var inst: Dictionary = i
 			var err: String = Game.fit_error(pc, inst)
 			var right: Control
+			var known_dud: bool = inst.get("k", false) and inst.get("b", false)
 			if err == "":
-				right = UI.button(tr("SH_INSTALL"), func(): _install(pc, inst, cat), UI.GREEN, 80, 20)
+				right = UI.button(tr("SH_INSTALL"), func(): _install(pc, inst, cat), UI.CARD2 if known_dud else UI.GREEN, 80, 20)
 				right.custom_minimum_size = Vector2(150, 80)
-				right.add_to_group("tut:install")
+				if lv.get_child_count() == 0 and not inst.get("b", false):
+					right.add_to_group("tut:install")
 			else:
 				var e := wrap_label(tr(err), 17, UI.DANGER, true)
 				e.custom_minimum_size.x = 170
 				e.size_flags_horizontal = Control.SIZE_SHRINK_END
 				right = e
-			lv.add_child(part_row(inst, right, func(): show_part(inst, {})))
+			var row := part_row(inst, right, func(): show_part(inst, {}))
+			if _was_in(inst, pc):
+				var note := UI.hbox(6)
+				note.add_child(UI.icon("package-open", UI.WARN, 20))
+				note.add_child(UI.label(tr("SH_FROM_THIS_PC"), 17, UI.WARN.darkened(0.25), false, UI.font_bold))
+				(row.get_child(0).get_child(1) as VBoxContainer).add_child(note)
+			lv.add_child(row)
 	var shop := UI.button(tr("SH_BUY_IN_SHOP"), func():
 		Kit.close_sheet(sheet)
 		if main:
@@ -567,3 +649,92 @@ func show_picker(pc: Dictionary, cat: String) -> void:
 	shop.add_to_group("tut:toshop")
 	v.add_child(shop)
 	v.add_child(UI.button(tr("CLOSE"), func(): Kit.close_sheet(sheet), UI.CARD2, 80, 22))
+
+
+# ---------------------------------------------------------------- shops and second-hand offers
+
+## "" when the part fits the computer on the bench (or there is none), else an ERR_* key.
+func _fit_on_bench(id: String) -> String:
+	var pc := Game.bench()
+	var cat := str(Data.parts[id].cat)
+	if pc.is_empty() or not (pc.parts as Dictionary).has("mb") and cat != "mb":
+		return ""
+	var probe := pc.duplicate()
+	probe.parts = (pc.parts as Dictionary).duplicate()
+	probe.parts.erase(cat)
+	return Game.fit_error(probe, {"id": id, "u": -1, "c": 100, "d": 0.0, "b": false, "k": false, "f": ""})
+
+
+## One second-hand offer: picture, condition, seller, a known fault if any, buy and haggle.
+func listing_card(l: Dictionary, online: bool) -> Control:
+	var card := UI.card(UI.CARD, 12, 22)
+	var v := UI.vbox(10)
+	card.add_child(v)
+	var h := UI.hbox(12)
+	v.add_child(h)
+	h.add_child(UI.thumb(str(l.id), 92))
+	var tv := UI.vbox(3)
+	tv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	tv.alignment = BoxContainer.ALIGNMENT_CENTER
+	h.add_child(tv)
+	tv.add_child(Kit.clamp_lines(wrap_label(Data.short_name(str(l.id)), 21, UI.TEXT, true), 2))
+	tv.add_child(cond_row(int(l.get("c", 100))))
+	var who_line := tr(str(l.get("seller", "")))
+	if str(l.get("note", "")) != "":
+		who_line += ": " + tr(str(l.note))
+	tv.add_child(wrap_label(who_line, 17, UI.MUTED))
+	if l.get("known", false) and str(l.get("f", "")) != "":
+		v.add_child(state_line({"text": fault_name(str(l.f)), "color": UI.DANGER, "icon": "triangle-alert"}, 18))
+	if _fit_on_bench(str(l.id)) != "":
+		v.add_child(state_line({"text": tr("SH_NOT_FIT"), "color": UI.DANGER, "icon": "ban"}, 17))
+	var bh := UI.hbox(10)
+	v.add_child(bh)
+	var buy := UI.button(tr("SH_BUY_FOR").format({"p": UI.money(int(l.price))}), func(): _buy_used(l), UI.GREEN, 84, 24, "shopping-cart")
+	buy.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	bh.add_child(buy)
+	var hg := UI.button(tr("SH_HAGGLE"), func(): _haggle(l), UI.CARD2, 84, 22, "handshake")
+	hg.custom_minimum_size.x = 200
+	hg.disabled = int(l.get("patience", 0)) <= 0
+	bh.add_child(hg)
+	if not online and not l.get("checked", false):
+		v.add_child(UI.button(tr("SH_CHECK_LISTING"), func():
+			Game.check_listing(l)
+			Sfx.play("pop")
+			mark_dirty(), UI.ACCENT, 80, 22, "scan-search"))
+	return card
+
+
+func _buy_used(l: Dictionary) -> void:
+	if Game.buy_listing(l):
+		Sfx.play("coin")
+		mark_dirty()
+	else:
+		Sfx.play("bad")
+
+
+func _haggle(l: Dictionary) -> void:
+	var price := int(l.price)
+	var buttons: Array = []
+	for k in [0.9, 0.8, 0.7]:
+		var offer := int(floor(price * float(k)))
+		buttons.append([tr("SH_OFFER").format({"p": UI.money(offer)}), func(): _offer(l, offer), UI.CARD2])
+	buttons.append([tr("CANCEL"), func(): pass, UI.CARD2])
+	main.dialog(tr("SH_HAGGLE_T"), tr("SH_HAGGLE_D").format({"p": UI.money(price)}), buttons, true, "handshake")
+
+
+func _offer(l: Dictionary, offer: int) -> void:
+	var r: Dictionary = Game.haggle(l, offer)
+	var price := UI.money(int(r.get("price", 0)))
+	match str(r.get("result", "")):
+		"accept":
+			main.toast(tr("SH_HAGGLE_OK").format({"p": price}), "good")
+			Sfx.play("coin")
+		"counter":
+			main.toast(tr("SH_HAGGLE_COUNTER").format({"p": price}), "info")
+			Sfx.play("pop")
+		"gone":
+			main.toast(tr("SH_GONE"), "warn")
+		_:
+			main.toast(tr("SH_HAGGLE_NO"), "warn")
+			Sfx.play("bad")
+	mark_dirty()
