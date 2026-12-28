@@ -14,7 +14,15 @@ func check(cond: bool, what: String) -> void:
 		print("FAIL: ", what)
 
 
+## A new game for a repairer who knows every lesson, with the hints on (issue keys are diagnostic then).
+func fresh() -> void:
+	Game.new_game()
+	for id in Data.SKILLS:
+		Game.skills[id] = true
+
+
 func run(main) -> void:
+	Game.hints = true
 	Game.autosave = false
 	Game.clock_speed = 0.0
 	Game.rng.seed = 12345
@@ -28,6 +36,7 @@ func run(main) -> void:
 	test_first_days()
 	test_bot(45, 777)
 	test_bot(30, 4242)
+	test_v2()
 	test_late_and_broke()
 	test_misc()
 	test_save_load()
@@ -138,7 +147,7 @@ func story(client: String) -> Dictionary:
 
 
 func test_first_order_repair() -> void:
-	Game.new_game()
+	fresh()
 	check(Game.money == 120 and Game.debt == 1500 and Game.day == 1 and Game.level == 1, "starting state")
 	var o := story("NM_GALYA")
 	check(not o.is_empty() and o.type == "repair", "story repair offered")
@@ -170,7 +179,7 @@ func test_first_order_repair() -> void:
 
 
 func test_first_order_replace() -> void:
-	Game.new_game()
+	fresh()
 	var o := story("NM_GALYA")
 	Game.accept(o)
 	var pc := Game.pickup(o)
@@ -222,7 +231,7 @@ func obtain(pc: Dictionary, cat: String, ok: Callable) -> Dictionary:
 		return inv_new(best)
 	var pick := {}
 	for l in Game.used + Game.flea:
-		if str(l.f) == "" and str(Data.parts[l.id].cat) == cat and ok.call(Data.parts[l.id]) and probe_fits(pc, cat, l.id) and Game.money >= int(l.price):
+		if not l.has("pc") and str(l.f) == "" and str(Data.parts[l.id].cat) == cat and ok.call(Data.parts[l.id]) and probe_fits(pc, cat, l.id) and Game.money >= int(l.price):
 			if pick.is_empty() or int(l.price) < int(pick.price):
 				pick = l
 	if not pick.is_empty() and Game.buy_listing(pick):
@@ -475,7 +484,7 @@ func bot_day(frugal: int) -> void:
 func test_bot(days: int, run_seed: int) -> void:
 	seed(run_seed)                # shuffle() uses the global generator
 	Game.rng.seed = run_seed
-	Game.new_game()
+	fresh()
 	test_build_budgets()
 	var start_level := Game.level
 	var peak := 0
@@ -498,7 +507,7 @@ func test_first_days() -> void:
 	for run_seed in [3, 14, 159, 2653]:
 		seed(run_seed)
 		Game.rng.seed = run_seed
-		Game.new_game()
+		fresh()
 		var line := []
 		var broke_day := -1
 		for d in 10:
@@ -551,7 +560,7 @@ func symptom_shows(pc: Dictionary, f: String) -> bool:
 func test_faults() -> void:
 	seed(11)
 	Game.rng.seed = 11
-	Game.new_game()
+	fresh()
 	Game.level = 9
 	Game.money = 100000
 	for t in Data.TOOLS:
@@ -615,7 +624,7 @@ func test_faults() -> void:
 
 func test_late_and_broke() -> void:
 	Game.rng.seed = 21
-	Game.new_game()
+	fresh()
 	Game.rep = 50
 	Game.level = 4
 	var o := story("NM_GALYA")
@@ -662,14 +671,14 @@ func test_late_and_broke() -> void:
 
 func test_misc() -> void:
 	Game.rng.seed = 99
-	Game.new_game()
+	fresh()
 	Game.money = 3000
 	Game.level = 5
 	Game.end_day()
 	check(Game.used.size() >= 5 and Game.flea.size() >= 5 and Game.chip_stall.size() > 0, "markets stocked")
 	for k in ["pawn", "scrap", "auction", "club", "port_market", "tech_surplus"]:
 		check(Game.stalls.has(k) and not Game.stalls[k].is_empty(), "stall " + k)
-	var l: Dictionary = Game.used[0]
+	var l: Dictionary = Game.used.filter(func(x): return not x.has("pc"))[0]
 	var h: Dictionary = Game.haggle(l, int(l.price * 0.85))
 	check(h.result in ["accept", "counter", "refuse"], "haggle answer " + str(h))
 	check(Game.haggle(l, int(l.price)).result == "accept", "full price accepted")
@@ -749,9 +758,48 @@ func test_misc() -> void:
 	check(Game.upgrade_room() and Game.home == 1, "room upgrade")
 
 
+func test_v2() -> void:
+	fresh()
+	Game.skills = {}
+	check(not Game.has_skill("bga") and Game.learn("ram") and Game.has_skill("ram"), "learning a skill")
+	check(not Game.learn("bga"), "bga needs a higher level")
+	var o := story("NM_GALYA")
+	var r := Talk.reply({"kind": "order", "order": o}, "Сделаю за %d" % int(o.pay * 1.1))
+	check(r.action in ["price", "counter"] and r.lines.size() > 0, "haggle in chat " + str(r))
+	var pay := int(o.pay)
+	r = Talk.reply({"kind": "order", "order": o}, "Берусь!")
+	check(r.action == "accept" and o.accepted and int(o.pay) == pay, "accept in chat " + str(r))
+	check(Talk.reply({"kind": "order", "order": o}, "asdfgh").lines.size() >= 2, "unknown text gets a hint")
+	for c in Talk.suggest({"kind": "order", "order": o}):
+		check(str(c) != "", "quick reply")
+	# a whole computer: look, buy, sell to a buyer
+	Game.level = 3
+	Game.money = 100000
+	Game._refresh_markets()
+	var lots: Array = (Game.used + Game.flea + Game.stalls.pawn + Game.stalls.scrap).filter(func(x): return x.has("pc"))
+	check(not lots.is_empty(), "whole computers on sale")
+	var l: Dictionary = lots[0]
+	for how in ["look", "open_side", "power_on", "ask"]:
+		check(Game.look_listing(l, how).text != "", "look " + how)
+	var n := Game.pcs.size()
+	check(Game.buy_listing(l) and Game.pcs.size() == n + 1, "bought a computer")
+	var mine: Dictionary = Game.pcs[-1]
+	check(Game.list_pc(mine, Game.pc_value(mine)) and Game.buyers_for(mine).size() == 1, "listed for sale")
+	var sale: Dictionary = Game.buyers_for(mine)[0]
+	var money := Game.money
+	Talk.reply({"kind": "buyer", "sale": sale}, "по рукам")
+	check(Game.money == money + int(sale.offer) and not mine in Game.pcs, "sold to a buyer")
+	# staff
+	Game.home = 2
+	Game.level = 5
+	check(Game.hire("arsen"), "hired a seller")
+	Game.end_day()
+	check(Game.workers.size() == 1, "a paid worker stays")
+
+
 func test_save_load() -> void:
 	Game.rng.seed = 5
-	Game.new_game()
+	fresh()
 	var o := story("NM_GALYA")
 	Game.accept(o)
 	var pc := Game.pickup(o)

@@ -18,6 +18,8 @@ signal reviewed(review: Dictionary)
 signal earned(amount: int)
 signal xp_gained(amount: int)
 signal clock_changed(minute: int)
+signal skills_changed
+signal workers_changed
 
 const SAVE_PATH := "user://savegame.json"
 const DAY_START := 480
@@ -30,7 +32,8 @@ const METHOD_COST := {"caps": 8, "smd": 5, "conn": 12, "fan": 12, "battery": 3, 
 const FLOAT_KEYS := ["d", "paste", "cables", "hue"]
 const SAVE_KEYS := ["money", "debt", "rep", "xp", "level", "day", "minute", "home", "place", "city", "tools", "inventory", "pcs",
 	"bench_pc", "orders", "threads", "unread", "deliveries", "used", "flea", "stalls", "selling", "chips", "chip_stall", "reviews",
-	"stats", "today", "event", "quest_i", "daily", "settings", "started", "tutorial", "week_paid", "_uid"]
+	"stats", "today", "event", "quest_i", "daily", "settings", "started", "tutorial", "week_paid", "skills", "sales", "workers",
+	"home_city", "streak", "_uid"]
 
 ## Typical computers clients bring. tier follows the player level.
 const RIGS := [
@@ -62,6 +65,20 @@ const RIGS := [
 		"gpu": ["NVIDIA GeForce RTX 4070 SUPER", "AMD Radeon RX 9070 XT"], "cool": ["Thermalright Peerless Assassin 120 SE", "Arctic Liquid Freezer III 240"], "sto": ["Samsung 990 PRO 2TB"], "psu": ["Seasonic Focus GX-850"], "case": ["be quiet! Pure Base 500DX"]},
 	{"tier": 3, "mb": "MSI MAG B860 TOMAHAWK WIFI", "cpu": ["Intel Core Ultra 5 245K"], "ram": ["Kingston FURY Beast 32GB DDR5-5600"],
 		"gpu": ["NVIDIA GeForce RTX 5060", "NVIDIA GeForce RTX 4060"], "cool": ["Thermalright Peerless Assassin 120 SE"], "sto": ["WD Black SN770 1TB"], "psu": ["Seasonic Focus GX-650"], "case": ["NZXT H5 Flow"]},
+	{"tier": 0, "mb": "ASUS P8H61-M LX", "cpu": ["Intel Celeron G530", "Intel Pentium G2030"], "ram": ["Samsung 2GB DDR3-1333", "Kingston 4GB DDR3-1333"],
+		"gpu": ["", "", "NVIDIA GeForce GTX 660"], "cool": ["Intel Stock Cooler"], "sto": ["Hitachi 160GB", "Seagate Barracuda 500GB"], "psu": ["Noname 400W"], "case": ["Office ATX Case", "OEM Office Tower"]},
+	{"tier": 0, "mb": "MSI H81M-P33", "cpu": ["Intel Celeron G1840", "Intel Pentium G3258"], "ram": ["Kingston 4GB DDR3-1333"],
+		"gpu": ["", "NVIDIA GeForce GT 710"], "cool": ["Intel Stock Cooler"], "sto": ["Seagate Barracuda 500GB", "WD Blue 500GB"], "psu": ["Noname 400W", "Chieftec 500W"], "case": ["OEM Office Tower"]},
+	{"tier": 0, "mb": "Gigabyte H110M-S2H", "cpu": ["Intel Celeron G3930", "Intel Pentium G4560"], "ram": ["Crucial 8GB DDR4-2666"],
+		"gpu": ["", "NVIDIA GeForce GTX 750 Ti"], "cool": ["Intel Stock Cooler"], "sto": ["WD Blue 500GB"], "psu": ["Noname 400W"], "case": ["OEM Office Tower"]},
+	{"tier": 0, "mb": "Gigabyte GA-970A-DS3P", "cpu": ["AMD Athlon II X4 640"], "ram": ["Kingston 4GB DDR3-1333"],
+		"gpu": ["NVIDIA GeForce GT 710", "NVIDIA GeForce GTX 660"], "cool": ["AMD FX Stock Cooler"], "sto": ["Hitachi 160GB"], "psu": ["Noname 400W"], "case": ["Office ATX Case"]},
+	{"tier": 4, "mb": "ASUS ROG CROSSHAIR X870E HERO", "cpu": ["AMD Ryzen 9 9950X3D"], "ram": ["Corsair Dominator Titanium 64GB DDR5-6600"],
+		"gpu": ["NVIDIA GeForce RTX 5090"], "cool": ["Lian Li Galahad II 360", "Arctic Liquid Freezer III 360"], "sto": ["Samsung 990 PRO 4TB"], "psu": ["ASUS ROG Thor 1600W", "Corsair HX1200i"], "case": ["Lian Li O11 Dynamic EVO", "NZXT H9 Flow"]},
+	{"tier": 4, "mb": "Gigabyte Z790 AORUS ELITE AX", "cpu": ["Intel Core i9-14900K"], "ram": ["G.Skill Trident Z5 RGB 32GB DDR5-6000"],
+		"gpu": ["NVIDIA GeForce RTX 4090"], "cool": ["NZXT Kraken Elite 360"], "sto": ["Samsung 990 PRO 2TB"], "psu": ["be quiet! Dark Power 13 1000W"], "case": ["be quiet! Dark Base 701"]},
+	{"tier": 4, "mb": "MSI MAG X870 TOMAHAWK", "cpu": ["AMD Ryzen 7 9800X3D"], "ram": ["Corsair Vengeance 32GB DDR5-6000"],
+		"gpu": ["NVIDIA GeForce RTX 5080"], "cool": ["Thermalright Peerless Assassin 120 SE"], "sto": ["WD Black SN850X 2TB"], "psu": ["Seasonic Focus GX-850"], "case": ["Fractal Design North"]},
 ]
 const SELLERS := ["SELLER_1", "SELLER_2", "SELLER_3", "SELLER_4", "SELLER_5", "SELLER_6"]
 
@@ -95,10 +112,20 @@ var today := {}
 var event := {"id": "", "left": 0}
 var quest_i := 0
 var daily: Array = []
-var settings := {"lang": "ru", "sound": true, "vibro": true}
+var settings := {"lang": "ru", "sound": true, "vibro": true, "hints": false}
 var started := false
 var tutorial := 0
 var week_paid := 0
+var skills := {}
+var sales: Array = []      # buyers of your computers: {uid, pc, name, persona, offer, max, day, works, mem}
+var workers: Array = []    # {id, role, name, level, wage, busy}
+var home_city := "c1"
+var streak := 0            # perfect orders in a row (pay bonus up to +25%)
+var hints: bool:
+	get:
+		return bool(settings.get("hints", false))
+	set(v):
+		settings["hints"] = v
 var paused := 0
 var autosave := true
 var clock_speed := CLOCK_SPEED
@@ -163,6 +190,11 @@ func _reset() -> void:
 	started = false
 	tutorial = 0
 	week_paid = 0
+	skills = {}
+	sales = []
+	workers = []
+	home_city = "c1"
+	streak = 0
 	_clock = 0.0
 
 
@@ -219,6 +251,7 @@ func load_game() -> bool:
 		return false
 	_reset()
 	data = _fix_numbers(data, "")
+	var had_skills: bool = data.has("skills")
 	for k in SAVE_KEYS:
 		if not data.has(k):
 			continue
@@ -230,6 +263,15 @@ func load_game() -> bool:
 		else:
 			set(k, data[k])
 	_repair_save()
+	if not had_skills and day > 1:
+		for id in Data.SKILLS:          # an experienced repairer of an older save knows the basics
+			if not Data.SKILLS[id].advanced:
+				skills[id] = true
+		if tools.has("hotair"):
+			skills["bga"] = true
+			skills["chip_swap"] = true
+		if int(stats.get("cables", 0)) > 0 or level >= 5:
+			skills["cable_mgmt"] = true
 	started = true
 	_emit_all()
 	return true
@@ -258,10 +300,16 @@ func _fix_numbers(v, key: String):
 func _repair_save() -> void:
 	inventory = inventory.filter(func(i): return Data.parts.has(i.get("id", "")))
 	selling = selling.filter(func(s): return Data.parts.has(s.get("inst", {}).get("id", "")))
-	used = used.filter(func(l): return Data.parts.has(l.get("id", "")))
-	flea = flea.filter(func(l): return Data.parts.has(l.get("id", "")))
+	var keep := func(l): return l.has("pc") or Data.parts.has(l.get("id", ""))
+	used = used.filter(keep)
+	flea = flea.filter(keep)
 	for k in stalls:
-		stalls[k] = stalls[k].filter(func(l): return Data.parts.has(l.get("id", "")))
+		stalls[k] = stalls[k].filter(keep)
+	for m in [used, flea] + stalls.values():
+		for l in m:
+			if l.has("pc"):
+				_repair_pc(l.pc)
+	workers = workers.filter(func(w): return Data.WORKERS.any(func(i): return i.id == w.get("id", "")))
 	pcs = pcs.filter(func(pc): return pc.has("uid"))
 	for pc in pcs:
 		_repair_pc(pc)
@@ -271,7 +319,7 @@ func _repair_save() -> void:
 		o.merge({"who": info.who, "pers": info.pers, "hue": float(info.hue), "sym": "SYM_NOPOST", "fault": "", "pay": 0,
 			"labor": 0, "budget": 0, "deposit": 0, "req": "", "need": {}, "cat": "", "fault_u": -1, "orig": "", "repl": "",
 			"deadline": day + 2, "accepted": false, "stage": "offer", "house": 0, "pc": -1, "pcdata": {}, "made": day,
-			"haggled": false, "paste": false})
+			"haggled": false, "paste": false, "job": false, "fails": 0, "mem": {}})
 		var d: Dictionary = o.get("pcdata", {})
 		if not d.is_empty():
 			_repair_pc(d)
@@ -541,6 +589,8 @@ func uninstall(pc: Dictionary, cat: String) -> bool:
 	if str(pc.owner) == "client" and not inst.get("own", false):
 		inst["cl"] = int(pc.uid)
 	inst.erase("own")
+	if fault_of(inst) == "burnt":
+		pc.erase("smoked")
 	inventory.append(inst)
 	pc.tested = false
 	add_time(3)
@@ -587,6 +637,8 @@ func cables_missing(pc: Dictionary) -> Array:
 func connect_cables(pc: Dictionary, quality := 0.75) -> void:
 	for c in cables_missing(pc):
 		pc.flags[c.cat][c.key] = true
+	if not has_skill("cable_mgmt"):
+		quality = minf(quality, 0.55)          # tidy cable routing needs the video first
 	pc.flags.sys.cables = clampf(quality + (0.2 if tools.has("ties") else 0.0), 0.0, 1.0)
 	add_time(6)
 	pcs_changed.emit()
@@ -621,7 +673,7 @@ func finish_clean(pc: Dictionary) -> void:
 
 
 func set_paste(pc: Dictionary, q: float) -> void:
-	pc.paste = clampf(q * (1.1 if tools.has("paste_pro") else 1.0), 0.0, 1.0)
+	pc.paste = clampf(q * (1.1 if tools.has("paste_pro") else 1.0) * (1.0 if has_skill("paste") else 0.85), 0.0, 1.0)
 	if pc.flags.has("cool"):
 		pc.flags.cool.paste = true
 	pc.tested = false
@@ -650,12 +702,43 @@ func set_sys(pc: Dictionary, key: String, v) -> void:
 
 # ---------------------------------------------------------------- POST and benchmark
 
+# The hands-on bench keeps loose states in pc.flags; a missing key means "assembled properly".
+var _phys_script = null
+
+
+func _phys():
+	if _phys_script == null:
+		_phys_script = load("res://scripts/bench/phys.gd")        # loaded late: it uses Game itself
+	return _phys_script
+
+
+## Something is not fixed down or not seated: screws, standoffs, latches, memory, card, M.2 drive.
+func is_loose(pc: Dictionary) -> bool:
+	if pc.is_empty():
+		return false
+	var ph = _phys()
+	var ps: Dictionary = pc.parts
+	for pair in [["mb", 63], ["cool", 15], ["psu", 15]]:
+		if ps.has(pair[0]) and int(ph.bits(pc, pair[0], "scr", pair[1])) != int(pair[1]):
+			return true
+	if ps.has("gpu") and not ph.on(pc, "gpu", "screw", true):
+		return true
+	return _bad_standoffs(pc) or (ph.contact_view(pc).parts as Dictionary).size() < ps.size()
+
+
+func _bad_standoffs(pc: Dictionary) -> bool:
+	var ph = _phys()
+	return pc.parts.has("mb") and pc.parts.has("case") and int(ph.standoffs(pc)) != int(ph.standoffs_for(ph.matx(pc)))
+
+
 ## What happens when the power button is pressed. reason is a text key.
 func post_check(pc: Dictionary) -> Dictionary:
 	var r := {"ok": false, "fan_error": false, "no_boot": false, "cmos_err": false, "slow": false,
 		"reason": "POST_OK", "boot": "", "led": "", "beeps": 0}
 	if pc.is_empty():
 		return _post_fail(r, "nopower", "POST_NO_PSU", "")
+	var shorted := _bad_standoffs(pc)
+	pc = _phys().contact_view(pc)          # loose memory, card or M.2 drive: no contact
 	var ps: Dictionary = pc.parts
 	var fl: Dictionary = pc.flags
 	var f := {}
@@ -674,6 +757,8 @@ func post_check(pc: Dictionary) -> Dictionary:
 		return _post_fail(r, "nopower", "POST_NO_MB", "")
 	if boot.call("psu") == "nopower":
 		return _post_fail(r, "nopower", "POST_PSU_DEAD", "")
+	if shorted:
+		return _post_fail(r, "nopower", "POST_SHORT", "")     # the board touches the case
 	if not fl.sys.front:
 		return _post_fail(r, "nopower", "POST_NO_FRONT", "")
 	if not fl.psu.atx:
@@ -740,7 +825,7 @@ func bench_calc(pc: Dictionary) -> Dictionary:
 	if not post.ok:
 		r.reason = post.reason
 		return r
-	var ps: Dictionary = pc.parts
+	var ps: Dictionary = _phys().contact_view(pc).parts
 	var fl: Dictionary = pc.flags
 	var cpu := part(ps.cpu)
 	var gpu: Dictionary = part(ps.gpu) if ps.has("gpu") else {}
@@ -757,6 +842,9 @@ func bench_calc(pc: Dictionary) -> Dictionary:
 	temp += 38.0 * float(cpu.tdp) / cap + (1.0 - float(pc.paste)) * 28.0 + case_d * 8.0
 	if ps.has("cool") and fault_of(ps.cool) in ["cool_fan", "cool_pump", "burnt"]:
 		temp = maxf(temp + 30.0, 97.0 if fault_of(ps.cool) == "cool_fan" else 100.0)
+	var cooler_screws := int(_phys().bits(pc, "cool", "scr", 15))
+	if ps.has("cool") and cooler_screws != 15:
+		temp = temp + 12.0 if cooler_screws != 0 else maxf(temp, 100.0)
 	var cpu_hot := temp >= 95.0
 	temp = minf(temp, 100.0)
 	var gtemp := 0.0
@@ -768,7 +856,7 @@ func bench_calc(pc: Dictionary) -> Dictionary:
 	var load_w := float(cpu.tdp) * (1.25 if int(cpu.tdp) >= 105 else 1.0) + float(gpu.get("tdp", 0)) + 60.0
 	var psu_w := float(psu.watt) * (0.85 if int(psu.grade) <= 1 else 1.0)
 	var pf := fault_of(ps.psu)
-	var reboot := load_w > psu_w or (pf != "" and pf != "burnt" and str(Data.FAULTS[pf].boot) == "reboot")
+	var reboot := load_w > psu_w or (pf != "" and pf != "burnt" and str(Data.FAULTS[pf].boot) == "reboot") or (ps.has("cool") and cooler_screws == 0)
 	var ram := part(ps.ram)
 	var single: bool = not fl.ram.dual
 	var jedec: int = {"DDR3": 1600, "DDR4": 2400, "DDR5": 4800}.get(ram.type, 1600)
@@ -965,6 +1053,10 @@ func apply_repair(inst: Dictionary, m: String, ok: bool) -> String:
 	if need != "" and not tools.has(need):
 		notify.emit(tr("NEED") + ": " + tr("TOOL_" + need.to_upper()), "warn")
 		return "nothing"
+	var lesson: String = {"bga": "bga", "chip": "chip_swap"}.get(m, "")
+	if lesson != "" and not has_skill(lesson):
+		notify.emit(tr("NEED_SKILL").format({"item": tr("SKILL_" + lesson.to_upper())}), "warn")
+		return "nothing"
 	if m == "chip" and chip_count(inst.id) == 0:
 		notify.emit(tr("CHIP_NEED").format({"item": Data.short_name(inst.id)}), "warn")
 		return "nothing"
@@ -1026,6 +1118,7 @@ func power_surge(pc: Dictionary) -> String:
 		return ""
 	var victim: String = targets[rng.randi() % targets.size()]
 	set_fault(pc.parts[victim], "burnt")
+	pc["smoked"] = true
 	pc.parts[victim]["c"] = mini(int(pc.parts[victim].c), 30)
 	_stock_if_old(pc.parts[victim].id)
 	notify.emit(tr("NOTE_SURGE").format({"item": Data.short_name(pc.parts[victim].id)}), "bad")
@@ -1236,7 +1329,8 @@ func pc_value(pc: Dictionary) -> int:
 func sell_pc(pc: Dictionary) -> int:
 	if str(pc.get("owner", "")) != "me" or not pc in pcs:
 		return 0
-	var price := pc_value(pc)
+	var price := pc_value(pc)        # quick sale; patient haggling with buyers gets more
+	sales = sales.filter(func(x): return int(x.pc) != int(pc.uid))
 	pcs.erase(pc)
 	if bench_pc == int(pc.uid):
 		bench_pc = -1
@@ -1350,6 +1444,9 @@ func haggle(listing: Dictionary, offer: int) -> Dictionary:
 
 ## A closer look in person (not for online listings). Returns {checked, broken, fault}.
 func check_listing(listing: Dictionary) -> Dictionary:
+	if listing.has("pc"):
+		look_listing(listing, "open_side")
+		return {"checked": true, "broken": bool(listing.known), "fault": ""}
 	if str(listing.get("market", "")) == "used":
 		return {"checked": false, "broken": false, "fault": ""}
 	if not listing.get("checked", false):
@@ -1368,6 +1465,17 @@ func buy_listing(listing: Dictionary) -> bool:
 	if from.is_empty() or str(listing.get("market", "")) == "auction" or not _pay(int(listing.price)):
 		return false
 	from.erase(listing)
+	if listing.has("pc"):
+		var pc: Dictionary = listing.pc
+		pc.owner = "me"
+		bump("bought_pcs")
+		pc.name = tr("PC_MINE").format({"n": stats["bought_pcs"] + int(stats.get("builds_started", 0))})
+		pcs.append(pc)
+		add_time(20 if str(listing.market) == "used" else 10)
+		notify.emit(tr("NOTE_BOUGHT_PC"), "good")
+		pcs_changed.emit()
+		market_changed.emit()
+		return true
 	_listing_to_inventory(listing)
 	add_time(20 if str(listing.market) == "used" else 5)
 	return true
@@ -1456,7 +1564,7 @@ func _refresh_markets() -> void:
 		for cat in client_pc.get("parts", {}):
 			if fault_of(client_pc.parts[cat]) != "":
 				_stock_if_old(client_pc.parts[cat].id)
-	flea = _random_listings("radio", 8, pool, 0.14, 1.0, 45, 95)
+	flea = _random_listings("radio", 6, pool, 0.14, 1.0, 45, 95)
 	stalls = {
 		"pawn": _random_listings("pawn", 4, pool, 0.05, 1.25, 60, 92),
 		"scrap": _random_listings("scrap", 5, pool, 0.75, 0.6, 15, 60),
@@ -1469,6 +1577,7 @@ func _refresh_markets() -> void:
 		l["rival"] = int(l.price * rng.randf_range(1.0, 1.9))
 	stalls["auction"] = lots
 	_refresh_chips()
+	_add_pc_listings()
 	market_changed.emit()
 
 
@@ -1524,7 +1633,13 @@ func _pick(a: Array):
 
 
 func _tier() -> int:
-	return 1 if level <= 2 else (2 if level <= 4 else 3)
+	if level <= 1:
+		return 0 if rng.randf() < 0.8 else 1
+	if level == 2:
+		return 0 if rng.randf() < 0.45 else 1
+	if level <= 4:
+		return 1 if rng.randf() < 0.35 else 2
+	return 2 if rng.randf() < 0.35 else 3
 
 
 func _random_rig(tier: int) -> Dictionary:
@@ -1632,21 +1747,34 @@ func _free_client() -> String:
 func _blank_order(type: String, client: String) -> Dictionary:
 	var info: Dictionary = Data.CLIENTS[client]
 	var pers: Dictionary = Data.PERSONAS[info.pers]
-	var days: int = {"repair": 2, "clean": 2, "virus": 2, "diagnose": 2, "upgrade": 3, "build": 4}.get(type, 2)
+	var days: int = {"repair": 2, "clean": 2, "virus": 2, "diagnose": 2, "upgrade": 3, "build": 4, "laptop": 3, "recovery": 3, "water": 4}.get(type, 2)
 	return {"uid": uid(), "type": type, "client": client, "who": info.who, "pers": info.pers, "sym": "", "fault": "",
 		"pay": 0, "labor": 0, "budget": 0, "deposit": 0, "req": "", "need": {}, "cat": "", "fault_u": -1, "orig": "", "repl": "",
 		"deadline": day + maxi(1, days + int(pers.days)), "accepted": false, "stage": "offer", "house": rng.randi_range(0, 11),
-		"pc": -1, "pcdata": {}, "hue": float(info.hue), "made": day, "haggled": false, "paste": false}
+		"pc": -1, "pcdata": {}, "hue": float(info.hue), "made": day, "haggled": false, "paste": false, "job": false, "fails": 0, "mem": {}}
 
 
 func _labor(o: Dictionary, base: float) -> int:
-	var k: float = float(Data.PERSONAS[o.pers].pay) * float(_event_info().get("pay", 1.0)) * (1.0 + rep / 250.0)
+	var k: float = float(Data.PERSONAS[o.pers].pay) * float(_event_info().get("pay", 1.0)) * (1.0 + rep / 400.0) * float(Data.CITIES[home_city].pay)
 	return maxi(8, int(round(base * k)))
 
 
 func _variant(key: String, n: int) -> String:
 	var i := rng.randi_range(1, n)
 	return key if i == 1 else "%s_%d" % [key, i]
+
+
+const MISLEADING := {"psu_caps": "SYM_MIS_GPU", "mb_battery": "SYM_MIS_VIRUS", "sto_bad": "SYM_MIS_VIRUS2", "gpu_paste": "SYM_MIS_PSU",
+	"ram_contacts": "SYM_MIS_CPU", "cool_fan": "SYM_MIS_UPDATE", "psu_dead": "SYM_MIS_BUTTON", "mb_bios": "SYM_MIS_LIGHT"}
+const PLAIN_ISSUES := ["ISSUE_DIRTY", "ISSUE_FIND_FAULT", "ISSUE_WEAKER", "ISSUE_PERF", "ISSUE_PERF_CPU", "ISSUE_CORES",
+	"ISSUE_RAM_GB", "ISSUE_SSD", "ISSUE_COOLER", "ISSUE_RGB", "ISSUE_QUIET", "ISSUE_NO_PC", "ISSUE_JOB"]
+const JOBS := {"laptop": {"lvl": 2, "labor": 55.0}, "recovery": {"lvl": 3, "labor": 70.0}, "water": {"lvl": 4, "labor": 110.0}}
+
+
+## Job orders (laptop, recovery, water) only appear when the game can start their minigames (main.start_job).
+func jobs_ready() -> bool:
+	var scene: Node = get_tree().current_scene if is_inside_tree() else null
+	return scene != null and scene.has_method("start_job")
 
 
 ## Faults that can appear in an order now (by player level).
@@ -1676,7 +1804,7 @@ func _fault_pool(for_repair: bool) -> Array:
 func _faulty_pc(f: String) -> Dictionary:
 	var cat: String = Data.FAULTS[f].cat
 	for attempt in 12:
-		var tier := _tier() if attempt < 8 else maxi(1, _tier() - 1)
+		var tier := _tier() if attempt < 8 else maxi(0, _tier() - 1)
 		var pc := _build_client_pc(_random_rig(tier))
 		if not pc.parts.has(cat):
 			continue
@@ -1699,8 +1827,9 @@ func _set_fault_order(o: Dictionary, for_repair: bool) -> bool:
 		o.cat = cat
 		o.fault_u = pc.parts[cat].u
 		o.orig = pc.parts[cat].id
-		var boot := str(Data.FAULTS[f].boot)
-		o.sym = _variant(str(Data.BOOT_SYMPTOM.get(boot, "SYM_NOPOST")), 2)
+		o.sym = _variant("SYM_F_" + str(f).to_upper(), 2)          # the client's own words
+		if MISLEADING.has(f) and rng.randf() < 0.18:
+			o.sym = MISLEADING[f]                                     # and sometimes a wrong guess
 		o.pcdata = pc
 		return true
 	return false
@@ -1837,11 +1966,66 @@ func _make_build(o: Dictionary) -> void:
 	o.sym = "SYM_BUILD_" + kind.to_upper()
 	o.req = "REQ_" + kind.to_upper()
 	o.need = b.need.duplicate()
-	o.budget = int(round(float(b.budget) * rng.randf_range(0.97, 1.08) / 10.0)) * 10
+	var cost := _min_build(o.need)
+	o.budget = int(round((cost * rng.randf_range(1.15, 1.3) if cost > 0 else float(b.budget)) / 10.0)) * 10
 	o.labor = _labor(o, float(b.labor))
 	o.pay = o.budget + o.labor
 	o.deposit = int(o.budget * 0.65)
 	o.deadline = day + int(b.days) + int(Data.PERSONAS[o.pers].days)
+
+
+## The cheapest new parts that meet a build requirement (0 if none do).
+func _min_build(need: Dictionary) -> int:
+	var by_price := func(a, c): return new_price(a) < new_price(c)
+	var pick := func(cat: String, ok: Callable) -> String:
+		var list: Array = Data.shop_ids(cat).filter(func(i): return ok.call(Data.parts[i]))
+		list.sort_custom(by_price)
+		return "" if list.is_empty() else str(list[0])
+	var best := 0
+	for cid in Data.shop_ids("cpu"):
+		var c: Dictionary = Data.parts[cid]
+		if int(c.cores) < int(need.get("cores", 0)) or int(c.perf) < int(need.get("cpu", 0)):
+			continue
+		var mb: String = pick.call("mb", func(x): return x.socket == c.socket)
+		if mb == "":
+			continue
+		var b: Dictionary = Data.parts[mb]
+		var ram: String = pick.call("ram", func(x): return x.type == b.ram and int(x.gb) >= int(need.get("ram", 8)) and (x.rgb or not need.has("rgb")))
+		var cool: String = pick.call("cool", func(x): return c.socket in x.sockets and float(x.cap) >= c.tdp * 1.15 and (x.kind != "stock" or not need.has("quiet")) and int(x.cap) >= int(need.get("cool", 0)))
+		var gpu := ""
+		if need.has("gpu") or not c.igpu:
+			gpu = pick.call("gpu", func(x): return int(x.perf) >= int(need.get("gpu", 0)))
+			if gpu == "":
+				continue
+		var sto: String = pick.call("sto", func(x): return x.kind != "hdd" or not need.has("ssd"))
+		var tdp := float(c.tdp) * (1.25 if int(c.tdp) >= 105 else 1.0) + (float(Data.parts[gpu].tdp) if gpu != "" else 0.0) + 60.0
+		var psu: String = pick.call("psu", func(x): return float(x.watt) * (0.85 if int(x.grade) <= 1 else 1.0) >= tdp)
+		if ram == "" or cool == "" or psu == "":
+			continue
+		var k: Dictionary = Data.parts[cool]
+		var fits := func(x):
+			if (b.form == "ATX" and x.form != "ATX") or (need.has("rgb") and not x.glass):
+				return false
+			if gpu != "" and int(x.max_gpu) < int(Data.parts[gpu].length):
+				return false
+			return int(x.rad) >= int(k.rad) if k.kind == "aio" else int(x.max_cool) >= int(k.height)
+		var box: String = pick.call("case", fits)
+		if box == "" or sto == "":
+			continue
+		var total := 0
+		for id in [cid, mb, ram, cool, gpu, sto, psu, box]:
+			if id != "":
+				total += new_price(id)
+		if best == 0 or total < best:
+			best = total
+	return best
+
+
+func _make_job(o: Dictionary) -> void:
+	o.job = true
+	o.sym = _variant("SYM_" + str(o.type).to_upper(), 3)
+	o.labor = _labor(o, float(JOBS[o.type].labor))
+	o.pay = o.labor
 
 
 func _type_weights() -> Dictionary:
@@ -1854,6 +2038,10 @@ func _type_weights() -> Dictionary:
 		w = {"repair": 35, "clean": 15, "virus": 10, "diagnose": 10, "upgrade": 20, "build": 10}
 	else:
 		w = {"repair": 30, "clean": 12, "virus": 8, "diagnose": 10, "upgrade": 20, "build": 20}
+	if jobs_ready():
+		for t in JOBS:
+			if level >= int(JOBS[t].lvl):
+				w[t] = 6
 	var boost: Dictionary = _event_info().get("types", {})
 	for k in boost:
 		if w.has(k):
@@ -1894,6 +2082,8 @@ func gen_order(type := "") -> Dictionary:
 			made = _make_upgrade(o)
 		"build":
 			_make_build(o)
+		"laptop", "recovery", "water":
+			_make_job(o)
 	if not made:
 		o.type = "clean"
 		_make_clean(o)
@@ -1903,7 +2093,7 @@ func gen_order(type := "") -> Dictionary:
 
 ## Nobody is left without money and without work: cleaning a PC costs nothing.
 func _ensure_free_work() -> bool:
-	if money >= 100 or orders.any(func(o): return o.type in ["clean", "virus"] and str(o.stage) != "done"):
+	if money >= 100 or orders.any(func(o): return o.type in ["clean", "virus", "laptop", "recovery", "water"] and str(o.stage) != "done"):
 		return false
 	gen_order("clean")
 	return true
@@ -1921,7 +2111,7 @@ func _add_offer(o: Dictionary) -> void:
 ## Day one: a gentle repair and a dusty PC, both doable with empty pockets.
 func _story_orders() -> void:
 	var o := _blank_order("repair", "NM_GALYA")
-	var pc := _build_client_pc(RIGS[0])
+	var pc := _build_client_pc(RIGS.filter(func(r): return int(r.tier) == 0)[0])
 	pc.parts.ram.id = "Kingston ValueRAM 4GB DDR3-1600"    # cheap to replace for a beginner
 	set_fault(pc.parts.ram, "ram_contacts")
 	for cat in pc.parts:
@@ -1937,7 +2127,7 @@ func _story_orders() -> void:
 	o.deadline = 4
 	_add_offer(o)
 	var c := _blank_order("clean", "NM_OLEG")
-	var pc2 := _build_client_pc(RIGS[3])
+	var pc2 := _build_client_pc(RIGS.filter(func(r): return int(r.tier) == 0)[2])
 	for cat in pc2.parts:
 		pc2.parts[cat].d = 0.8
 	c.pcdata = pc2
@@ -1955,12 +2145,12 @@ func accept(order: Dictionary) -> bool:
 		notify.emit(tr("NOTE_ORDERS_FULL"), "warn")
 		return false
 	order.accepted = true
-	order.stage = "pickup"
+	order.stage = "on_bench" if order.get("job", false) else "pickup"
 	_post(order.client, "me", "MSG_ACCEPT")
 	if int(order.deposit) > 0:
 		_earn(int(order.deposit))
 		_post(order.client, "client", "MSG_DEPOSIT", {"sum": order.deposit})
-	_post(order.client, "client", "MSG_BUILD_WAIT" if order.type == "build" else "MSG_BRING")
+	_post(order.client, "client", "MSG_BUILD_WAIT" if order.type == "build" else ("MSG_JOB_BRING" if order.get("job", false) else "MSG_BRING"))
 	orders_changed.emit()
 	changed.emit()
 	return true
@@ -2053,6 +2243,8 @@ func _fault_found(order: Dictionary, pc: Dictionary) -> bool:
 ## What still has to be done before the order can be delivered (text keys; empty = ready).
 func deliver_issues(order: Dictionary, pc: Dictionary) -> Array:
 	var out := []
+	if order.get("job", false):
+		return ["ISSUE_JOB"]
 	if order.is_empty() or pc.is_empty() or int(order.get("pc", -1)) != int(pc.uid):
 		return ["ISSUE_NO_PC"]
 	var ps: Dictionary = pc.parts
@@ -2068,12 +2260,14 @@ func deliver_issues(order: Dictionary, pc: Dictionary) -> Array:
 		return out
 	if not cables_missing(pc).is_empty():
 		out.append("ISSUE_CABLES")
+	if is_loose(pc):
+		out.append("ISSUE_LOOSE")
 	if order.type == "diagnose":
 		if not _fault_found(order, pc):
 			out.append("ISSUE_FIND_FAULT")
-		return out
+		return _as_seen(out, pc)
 	var post := post_check(pc)
-	if not out.has("ISSUE_CABLES"):
+	if not out.has("ISSUE_CABLES") and (_phys().contact_view(pc).parts as Dictionary).size() == ps.size():
 		if not post.ok or post.fan_error or post.cmos_err:
 			out.append(post.reason)
 	if _any_fault(pc):
@@ -2119,7 +2313,18 @@ func deliver_issues(order: Dictionary, pc: Dictionary) -> Array:
 		out.append("ISSUE_RGB")
 	if need.has("quiet") and (str(part(ps.cool).kind) == "stock" or bench.temp > 75):
 		out.append("ISSUE_QUIET")
-	return out
+	return _as_seen(out, pc)
+
+
+## Without guidance the first entry is what a client would notice, never a diagnosis.
+func _as_seen(out: Array, pc: Dictionary) -> Array:
+	if out.is_empty() or guide():
+		return out
+	var plain := out.filter(func(k): return k in PLAIN_ISSUES)
+	var rest := out.filter(func(k): return not k in PLAIN_ISSUES)
+	if plain.is_empty():
+		plain = ["NOTE_NOT_READY" if post_check(pc).ok else "ISSUE_SEE_NO_START"]
+	return plain + rest
 
 
 func can_deliver(order: Dictionary, pc: Dictionary) -> bool:
@@ -2142,7 +2347,7 @@ func _refresh(pc: Dictionary) -> void:
 	var stage := "ready" if deliver_issues(o, pc).is_empty() else "on_bench"
 	if stage != o.stage:
 		o.stage = stage
-		if stage == "ready":
+		if stage == "ready" and guide():
 			notify.emit(tr("NOTE_READY"), "good")
 		orders_changed.emit()
 
@@ -2176,6 +2381,18 @@ func deliver(order: Dictionary, pc: Dictionary) -> int:
 			notify.emit(tr(issues[0]), "warn")
 		return 0
 	var stars := _stars(order, pc)
+	_hand_back(pc)
+	pcs.erase(pc)
+	if bench_pc == int(pc.uid):
+		bench_pc = -1
+	var got := _payout(order, stars)
+	pcs_changed.emit()
+	inventory_changed.emit()
+	return got
+
+
+## Closes a finished order: pay (rest after the deposit, late cut, tip, streak bonus), review, XP.
+func _payout(order: Dictionary, stars: int) -> int:
 	var pay := int(order.pay) - int(order.deposit)
 	var late := maxi(0, day - int(order.deadline))
 	if late > 0:
@@ -2183,11 +2400,9 @@ func deliver(order: Dictionary, pc: Dictionary) -> int:
 	var tip := 0
 	if stars == 5 and (order.pers == "kind" or rng.randf() < 0.25):
 		tip = maxi(3, int(order.labor * 0.2))
-	var got := maxi(0, pay) + tip
-	_hand_back(pc)
-	pcs.erase(pc)
-	if bench_pc == int(pc.uid):
-		bench_pc = -1
+	var bonus := int(order.labor * 0.05 * mini(streak, 5)) if stars == 5 else 0
+	streak = streak + 1 if stars == 5 else 0
+	var got := maxi(0, pay) + tip + bonus
 	order.stage = "done"
 	orders.erase(order)
 	rep = clampi(rep + (stars - 3) * 2 + 1, 0, 100)
@@ -2200,6 +2415,8 @@ func deliver(order: Dictionary, pc: Dictionary) -> int:
 		_post(order.client, "client", "MSG_TIP", {"sum": tip})
 	today.orders = int(today.get("orders", 0)) + 1
 	_earn(got)
+	if bonus > 0:
+		notify.emit(tr("NOTE_STREAK").format({"n": streak, "sum": bonus}), "good")
 	bump("delivered")
 	bump("done_" + str(order.type))
 	if stars == 5:
@@ -2207,8 +2424,6 @@ func deliver(order: Dictionary, pc: Dictionary) -> int:
 	add_xp(25 + int(order.labor / 2.0) + stars * 4)
 	reviewed.emit(review)
 	orders_changed.emit()
-	pcs_changed.emit()
-	inventory_changed.emit()
 	return got
 
 
@@ -2244,6 +2459,7 @@ func _fail_order(o: Dictionary) -> void:
 	o.stage = "done"
 	orders.erase(o)
 	rep = maxi(0, rep - 6)
+	streak = 0
 	var review := {"day": day, "client": o.client, "stars": 1, "text_key": "REV_FAIL", "args": {}, "pay": 0, "type": o.type}
 	reviews.append(review)
 	_post(o.client, "client", "MSG_FAIL")
@@ -2325,7 +2541,7 @@ func bump(stat: String, n := 1) -> void:
 ## Sleep: parcels arrive, orders age, the markets change and new clients write.
 func end_day() -> Dictionary:
 	var summary := {"day": day, "income": int(today.get("income", 0)), "spent": int(today.get("spent", 0)),
-		"orders": int(today.get("orders", 0)), "arrived": [], "failed": [], "sold": [], "rent": 0, "fee": 0, "event": "", "offers": 0}
+		"orders": int(today.get("orders", 0)), "arrived": [], "failed": [], "sold": [], "rent": 0, "fee": 0, "event": "", "offers": 0, "workers": []}
 	day += 1
 	minute = DAY_START
 	for d in deliveries.duplicate():
@@ -2380,7 +2596,9 @@ func end_day() -> Dictionary:
 		summary.offers += 1
 	if _ensure_free_work():
 		summary.offers += 1
+	_buyers_day()
 	today = _new_today()
+	_run_workers(summary.workers)
 	_new_daily()
 	day_ended.emit(summary)
 	_emit_all()
@@ -2404,7 +2622,7 @@ func travel_minutes(place_id: String) -> int:
 	var a: Array = Data.PLACES[place].pos
 	var b: Array = Data.PLACES[place_id].pos
 	var m := 10.0 + Vector2(a[0], a[1]).distance_to(Vector2(b[0], b[1])) * 35.0
-	if str(Data.PLACES[place_id].city) != city:
+	if _city_of(place_id) != city:
 		m += 120.0
 	return int(m)
 
@@ -2427,8 +2645,9 @@ func travel(place_id: String) -> int:
 	var info: Dictionary = Data.PLACES[place_id]
 	place = place_id
 	place_changed.emit()
-	if str(info.city) != city:
-		city = str(info.city)
+	var to := _city_of(place_id)
+	if to != city:
+		city = to
 		city_changed.emit()
 	if place_id == "radio":
 		bump("visit_radio")
@@ -2512,3 +2731,542 @@ func claim_daily(i: int) -> bool:
 	add_xp(10)
 	quest_changed.emit()
 	return true
+
+
+# ---------------------------------------------------------------- skills, hints
+
+## Guide marks: during the first order, or when Settings > Hints is on.
+func guide() -> bool:
+	return hints or int(stats.get("delivered", 0)) == 0
+
+
+func has_skill(id: String) -> bool:
+	return skills.has(id)
+
+
+## The player finished a video lesson.
+func learn(id: String) -> bool:
+	if not Data.SKILLS.has(id) or skills.has(id):
+		return false
+	var lv := int(Data.SKILLS[id].lvl)
+	if level < lv:
+		notify.emit(tr("NOTE_NEED_LEVEL").format({"n": lv}), "warn")
+		return false
+	skills[id] = true
+	add_time(15)
+	add_xp(8)
+	bump("skills")
+	skills_changed.emit()
+	changed.emit()
+	notify.emit(tr("NOTE_SKILL").format({"item": tr("SKILL_" + id.to_upper())}), "good")
+	return true
+
+
+# ---------------------------------------------------------------- what a human sees
+
+## What happens when you press power, as a person observes it (never the diagnosis):
+## {fans, beeps, led "CPU"|"DRAM"|"VGA"|"BOOT"|"", screen, sound, smell, smoke, dies_after seconds}.
+## screen: black, pcie_power, cmos_error, fan_error, no_boot, artifacts, slow_boot, popups, desktop.
+func power_on(pc: Dictionary) -> Dictionary:
+	var r := {"fans": false, "beeps": "", "led": "", "screen": "black", "sound": "", "smell": "", "smoke": false, "dies_after": 0.0}
+	if pc.is_empty() or not _phys().on(pc, "psu", "cord", true) or not _phys().on(pc, "psu", "sw", true):
+		return r
+	var post := post_check(pc)
+	var ps: Dictionary = pc.parts
+	var fl: Dictionary = pc.flags
+	if pc.get("smoked", false):
+		r.smell = "burnt"
+		r.smoke = true
+	var psu_f: String = fault_of(ps.psu) if ps.has("psu") else ""
+	if post.boot == "nopower":
+		if psu_f in ["psu_short", "burnt"]:
+			r.smell = "burnt"
+		return r
+	r.fans = true
+	var gpu_f: String = fault_of(ps.gpu) if ps.has("gpu") else ""
+	var cool_f: String = fault_of(ps.cool) if ps.has("cool") else ""
+	if pc_dirt(pc) > 0.55:
+		r.sound = "loud"
+	if gpu_f == "gpu_fan" or cool_f == "cool_fan" or psu_f == "psu_fan":
+		r.sound = "rattle"
+	if ps.has("sto") and str(part(ps.sto).kind) == "hdd" and fault_of(ps.sto) == "sto_dead":
+		r.sound = "click"
+	var debug_leds := ps.has("mb") and int(part(ps.mb).year) >= 2018
+	match str(post.boot):
+		"nopost":
+			r.led = "CPU"
+		"beeps":
+			r.beeps = "long long long"
+			r.led = "DRAM"
+		"noimage":
+			if ps.has("gpu") and not fl.gpu.power:
+				r.screen = "pcie_power"
+			else:
+				r.beeps = "long short short"
+				r.led = "VGA"
+			if gpu_f == "gpu_conn":
+				r.smell = "burnt"
+		_:
+			r.beeps = "short"
+			if post.cmos_err:
+				r.screen = "cmos_error"
+			elif post.fan_error:
+				r.screen = "fan_error"
+			elif post.no_boot:
+				r.screen = "no_boot"
+				r.led = "BOOT"
+			elif gpu_f == "gpu_vram":
+				r.screen = "artifacts"
+			elif post.slow:
+				r.screen = "slow_boot"
+			elif int(fl.sys.virus) > 0:
+				r.screen = "popups"
+			else:
+				r.screen = "desktop"
+	if not debug_leds:
+		r.led = ""
+	if psu_f in ["psu_caps", "psu_fan"]:
+		r.dies_after = 40.0
+		if psu_f == "psu_caps":
+			r.sound = "whine"
+	elif post.ok and bench_calc(pc).temp >= 97:
+		r.dies_after = 60.0
+	if ps.has("cool") and int(_phys().bits(pc, "cool", "scr", 15)) == 0:
+		r.dies_after = 5.0        # no pressure on the lid
+	return r
+
+
+## The observations of power_on() in plain words.
+func describe_power(o: Dictionary) -> String:
+	var out: Array = []
+	if not o.fans:
+		out.append(tr("PWR_DEAD"))
+	else:
+		out.append(tr("PWR_FANS"))
+		if o.beeps != "":
+			out.append(tr("PWR_BEEP_" + str(o.beeps).replace(" ", "_").to_upper()))
+		if o.led != "":
+			out.append(tr("PWR_LED").format({"led": o.led}))
+		out.append(tr("PWR_SCR_" + str(o.screen).to_upper()))
+	if o.sound != "":
+		out.append(tr("PWR_SOUND_" + str(o.sound).to_upper()))
+	if o.smoke:
+		out.append(tr("PWR_SMOKE"))
+	elif o.smell != "":
+		out.append(tr("PWR_SMELL"))
+	if float(o.dies_after) > 0.0:
+		out.append(tr("PWR_DIES").format({"n": int(o.dies_after)}))
+	return " ".join(out)
+
+
+# ---------------------------------------------------------------- whole computers for sale
+
+const SELLER_PERS := {"SELLER_1": "honest", "SELLER_2": "shady", "SELLER_3": "greedy", "SELLER_4": "hurry", "SELLER_5": "honest", "SELLER_6": "shady"}
+const PC_CLAIMS := {"working": ["CLAIM_WORKS", "CLAIM_UPGRADE", "CLAIM_MOVING", "CLAIM_OFFICE"],
+	"broken": ["CLAIM_NOT_BOOT", "CLAIM_SUDDEN", "CLAIM_STORM", "CLAIM_AS_IS"],
+	"jackpot": ["CLAIM_UNKNOWN", "CLAIM_SMOKE", "CLAIM_ESTATE", "CLAIM_GIFT"],
+	"trap": ["CLAIM_GAMING", "CLAIM_BARELY_USED", "CLAIM_WORKS", "CLAIM_AS_IS"]}
+const BROKEN_CHANCE := {"scrap": 0.9, "radio": 0.6, "pawn": 0.3, "used": 0.45}
+
+
+func _value_if_ok(inst: Dictionary) -> int:
+	var copy := inst.duplicate()
+	copy["b"] = false
+	return value(copy)
+
+
+## A whole computer offered on a market. kind: working, broken, jackpot (dead but rich), trap.
+func _pc_listing(market_id: String, kind: String) -> Dictionary:
+	var tier := 4 if kind == "jackpot" else (0 if level <= 1 else _tier())
+	var pc := _build_client_pc(_random_rig(tier))
+	pc.owner = "me"
+	for cat in pc.parts:
+		pc.parts[cat].c = rng.randi_range(40, 90)
+		pc.parts[cat].d = rng.randf_range(0.15, 0.85)
+	var faults: Array = []
+	if kind == "broken" or kind == "jackpot":
+		var cats: Array = ["psu", "psu", "mb", "ram", "ram", "cool", "sto", "gpu", "cpu"].filter(func(c): return pc.parts.has(c))
+		for i in 1 + (1 if rng.randf() < 0.25 else 0):
+			var cat: String = _pick(cats)
+			if kind == "jackpot" and cat in ["gpu", "cpu"] and rng.randf() < 0.7:
+				cat = "psu"
+			var f := pick_fault(pc.parts[cat].id)
+			set_fault(pc.parts[cat], f)
+			faults.append(f)
+	var fake := false
+	if kind == "trap":
+		if pc.parts.has("gpu") and rng.randf() < 0.55:
+			# "a gaming monster" that hides an office card
+			pc.parts.gpu = make_inst("NVIDIA GeForce GT 710", rng.randi_range(40, 80), 0.5)
+			pc.flags.gpu = _default_flags(pc.parts.gpu)
+			fake = true
+		else:
+			var cat2: String = "gpu" if pc.parts.has("gpu") else "mb"
+			var f2 := pick_fault(pc.parts[cat2].id)
+			set_fault(pc.parts[cat2], f2)
+			faults.append(f2)
+	if kind != "jackpot" and rng.randf() < 0.15:
+		pc.parts.erase("sto")
+		pc.flags.erase("sto")
+	var full := 0
+	var avg_c := 0
+	var avg_d := 0.0
+	for cat in pc.parts:
+		full += _value_if_ok(pc.parts[cat])
+		avg_c += int(pc.parts[cat].c)
+		avg_d += float(pc.parts[cat].d)
+	var n := maxi(1, pc.parts.size())
+	var k: float = {"working": 1.05, "broken": 0.45, "jackpot": 0.13, "trap": 0.85}[kind]
+	var price := maxi(5, int(round(full * k * rng.randf_range(0.9, 1.1) / 5.0)) * 5)
+	var seller: String = SELLERS[rng.randi() % SELLERS.size()]
+	var claim: String = _pick(PC_CLAIMS[kind])
+	var visible: Array = ["case"]
+	if pc.parts.has("case") and part(pc.parts.case).glass:
+		for cat in ["gpu", "cool", "ram"]:
+			if pc.parts.has(cat):
+				visible.append(cat)
+	# "id" is the case: code that only knows single parts still shows something sensible
+	return {"uid": uid(), "market": market_id, "kind": "pc", "id": str(pc.parts.case.id), "pc": pc, "c": int(avg_c / float(n)), "d": avg_d / n,
+		"f": "", "s": -1, "claims": [claim], "visible": visible, "truth": {"kind": kind, "faults": faults, "fake": fake},
+		"price": price, "min": maxi(3, int(price * rng.randf_range(0.72, 0.9))), "patience": rng.randi_range(3, 5),
+		"seller": seller, "persona": SELLER_PERS.get(seller, "honest"), "note": claim, "known": false, "checked": false,
+		"day": day, "looked": {}, "mem": {},
+		"allow": {"power_on": rng.randf() < {"radio": 0.55, "scrap": 0.45}.get(market_id, 1.0),
+			"open": rng.randf() < {"pawn": 0.5, "used": 0.7}.get(market_id, 0.9)}}
+
+
+## Puts whole computers into the markets (called from _refresh_markets).
+func _add_pc_listings() -> void:
+	used = used.filter(func(l): return not l.has("pc") or day - int(l.day) < 2)
+	var count := {"used": 1 if rng.randf() < 0.7 else 0, "radio": 2, "pawn": 1, "scrap": 1 + rng.randi_range(0, 1)}
+	for m in count:
+		for i in int(count[m]):
+			var roll := rng.randf()
+			var kind := "working"
+			if roll < float(BROKEN_CHANCE[m]):
+				kind = "broken"
+			elif level >= 2 and roll > 0.9:
+				kind = "trap"
+			_market_array(m).append(_pc_listing(m, kind))
+	if level >= 3 and rng.randf() < 0.18:
+		var where: String = _pick(["radio", "scrap", "pawn", "used"])
+		_market_array(where).append(_pc_listing(where, "jackpot"))
+
+
+func _market_array(m: String) -> Array:
+	match m:
+		"used":
+			return used
+		"radio":
+			return flea
+	if not stalls.has(m):
+		stalls[m] = []
+	return stalls[m]
+
+
+## Look at a whole computer on the spot. how: "look"|"power_on"|"open_side"|"ask". Returns {ok, text}.
+func look_listing(l: Dictionary, how: String) -> Dictionary:
+	if not l.has("pc") or _market_of(l).is_empty():
+		return {"ok": false, "text": ""}
+	var pc: Dictionary = l.pc
+	var lines: Array = []
+	var ok := true
+	match how:
+		"look":
+			lines.append(tr("LOOK_DUSTY" if pc_dirt(pc) > 0.45 else "LOOK_CLEAN"))
+			if "gpu" in l.visible and pc.parts.has("gpu"):
+				lines.append(tr("LOOK_GLASS").format({"item": Data.short_name(pc.parts.gpu.id)}))
+			if pc.parts.values().any(func(i): return fault_of(i) in ["psu_short", "burnt", "gpu_conn"]):
+				lines.append(tr("PWR_SMELL"))
+			add_time(5)
+		"power_on":
+			if not l.allow.power_on:
+				ok = false
+				lines.append(tr("CLAIM_NO_SOCKET"))
+			else:
+				lines.append(describe_power(power_on(pc)))
+				add_time(5)
+		"open_side":
+			if not l.allow.open:
+				ok = false
+				lines.append(tr("CLAIM_NO_OPEN"))
+			else:
+				var names: Array = []
+				for cat in Data.CATS:
+					if not pc.parts.has(cat) or cat == "cpu":
+						continue
+					if not cat in l.visible:
+						l.visible.append(cat)
+					names.append(Data.short_name(pc.parts[cat].id))
+					if fault_of(pc.parts[cat]) in Data.EYE_VISIBLE:
+						pc.parts[cat]["k"] = true
+						l.known = true
+						lines.append(tr("LOOK_DAMAGE").format({"item": Data.short_name(pc.parts[cat].id)}))
+				lines.push_front(tr("LOOK_INSIDE").format({"parts": ", ".join(names)}))
+				if not pc.parts.has("sto"):
+					lines.append(tr("LOOK_NO_DISK"))
+				add_time(10)
+		"ask":
+			lines.append(tr(str(_pick(l.claims))))
+			if str(l.persona) == "honest" and not (l.truth.faults as Array).is_empty():
+				lines.append(tr("CLAIM_HONEST_FAULT"))
+			add_time(3)
+	var text := " ".join(lines)
+	l.looked[how] = text
+	l.checked = true
+	market_changed.emit()
+	return {"ok": ok, "text": text}
+
+
+# ---------------------------------------------------------------- selling your computers to people
+
+func pc_works(pc: Dictionary) -> bool:
+	for cat in ["case", "mb", "cpu", "cool", "ram", "sto", "psu"]:
+		if not pc.parts.has(cat):
+			return false
+	var p := post_check(pc)
+	return p.ok and not p.fan_error and not _any_fault(pc) and not is_loose(pc)
+
+
+## Put your own computer up for sale; buyers write and haggle (Talk, kind "buyer").
+func list_pc(pc: Dictionary, price: int) -> bool:
+	if str(pc.get("owner", "")) != "me" or not pc in pcs:
+		return false
+	pc["ask"] = maxi(1, price)
+	sales = sales.filter(func(s): return int(s.pc) != int(pc.uid))
+	_add_buyer(pc)
+	market_changed.emit()
+	return true
+
+
+func unlist_pc(pc: Dictionary) -> void:
+	pc.erase("ask")
+	sales = sales.filter(func(s): return int(s.pc) != int(pc.get("uid", -1)))
+	market_changed.emit()
+
+
+func buyers_for(pc: Dictionary) -> Array:
+	return sales.filter(func(s): return int(s.pc) == int(pc.get("uid", -1)))
+
+
+func _add_buyer(pc: Dictionary) -> void:
+	var taken := {}
+	for s in sales:
+		taken[s.name] = true
+	var names: Array = Data.BUYERS.keys().filter(func(n): return not taken.has(n))
+	if names.is_empty():
+		return
+	var who: String = _pick(names)
+	var pers: String = Data.BUYERS[who]
+	var works := pc_works(pc)
+	var k: float = {"kind": 1.2, "stingy": 1.05, "gamer": 1.3, "picky": 1.15, "hurry": 1.35}.get(pers, 1.15)
+	var mx := maxi(3, int(pc_value(pc) * k * rng.randf_range(0.92, 1.12) * (1.0 if works else 0.8)))
+	var offer := maxi(2, int(round(mini(int(pc.get("ask", mx)), mx) * rng.randf_range(0.72, 0.88) / 5.0)) * 5)
+	sales.append({"uid": uid(), "pc": pc.uid, "name": who, "persona": pers, "offer": offer, "max": mx, "day": day,
+		"works": works, "mem": {}})
+	_post(who, "client", "MSG_BUYER", {"price": offer})
+
+
+## Sell to a buyer at price (-1: their offer). Returns the money.
+func sell_to(sale: Dictionary, price := -1) -> int:
+	if not sale in sales:
+		return 0
+	var pc := find_pc(int(sale.pc))
+	if pc.is_empty():
+		sales.erase(sale)
+		return 0
+	var p := int(sale.offer) if price < 0 else mini(price, int(sale.max))
+	var works := pc_works(pc)
+	pcs.erase(pc)
+	if bench_pc == int(pc.uid):
+		bench_pc = -1
+	sales = sales.filter(func(s): return int(s.pc) != int(pc.uid))
+	_earn(p)
+	bump("sold_pcs")
+	add_xp(clampi(int(p / 20.0), 5, 80))
+	if works:
+		rep = mini(100, rep + 1)
+	elif (sale.mem as Dictionary).get("said_works", false):
+		rep = maxi(0, rep - 4)        # sold a broken one as working
+	_post(str(sale.name), "client", "MSG_BUYER_THANKS")
+	pcs_changed.emit()
+	market_changed.emit()
+	return p
+
+
+func decline_buyer(sale: Dictionary) -> void:
+	sales.erase(sale)
+	market_changed.emit()
+
+
+func _buyers_day() -> void:
+	sales = sales.filter(func(s): return day - int(s.day) < 2 and not find_pc(int(s.pc)).is_empty())
+	for pc in pcs:
+		if str(pc.owner) != "me" or not pc.has("ask"):
+			continue
+		var fair := float(pc_value(pc)) / maxf(1.0, float(pc.ask))
+		if buyers_for(pc).size() < 3 and rng.randf() < clampf(0.75 * fair, 0.15, 0.95):
+			_add_buyer(pc)
+
+
+# ---------------------------------------------------------------- staff
+
+func worker_candidates() -> Array:
+	var hired := workers.map(func(w): return w.id)
+	return Data.WORKERS.filter(func(w): return int(w.lvl) <= level and not w.id in hired)
+
+
+func hire(id: String) -> bool:
+	if home < 2:
+		notify.emit(tr("NOTE_NEED_KIOSK"), "warn")
+		return false
+	for info in worker_candidates():
+		if info.id == id:
+			if not _pay(int(info.price)):
+				return false
+			workers.append({"id": id, "role": info.role, "name": info.name, "level": int(info.skill), "wage": int(info.wage), "busy": false})
+			notify.emit(tr("NOTE_HIRED").format({"name": tr(str(info.name))}), "good")
+			workers_changed.emit()
+			changed.emit()
+			return true
+	return false
+
+
+func fire(id: String) -> void:
+	workers = workers.filter(func(w): return w.id != id)
+	workers_changed.emit()
+	changed.emit()
+
+
+## Staff work once a day; each leaves a line {id, text_key, args} for the day summary.
+func _run_workers(out: Array) -> void:
+	for w in workers.duplicate():
+		var who := tr(str(w.name))
+		if money < int(w.wage):
+			workers.erase(w)
+			out.append({"id": w.id, "text_key": "WK_LEFT", "args": {"name": who}})
+			workers_changed.emit()
+			continue
+		money -= int(w.wage)
+		var skill := int(w.level)
+		match str(w.role):
+			"scout":
+				if rng.randf() < 0.4 + 0.2 * skill:
+					var l := _pc_listing("used", "broken" if rng.randf() < 0.7 else "working")
+					l.price = maxi(5, int(l.price * 0.75))
+					l.min = maxi(3, int(l.price * 0.9))
+					used.append(l)
+					out.append({"id": w.id, "text_key": "WK_FOUND", "args": {"name": who, "price": l.price}})
+			"repairer":
+				var done := _staff_repair(skill)
+				if done != "":
+					out.append({"id": w.id, "text_key": "WK_FIXED", "args": {"name": who, "item": done}})
+			"seller":
+				var got := _staff_sell(skill)
+				if got > 0:
+					out.append({"id": w.id, "text_key": "WK_SOLD", "args": {"name": who, "price": got}})
+
+
+func _staff_repair(skill: int) -> String:
+	if rng.randf() > 0.55 + 0.2 * skill:
+		return ""
+	for o in active_orders():
+		var cpc := order_pc(o)
+		if cpc.is_empty() or not o.type in ["virus", "clean"] or str(o.stage) == "ready":
+			continue
+		# done directly: staff work must not move the player's clock
+		if o.type == "virus":
+			cpc.flags.sys.virus = 0
+			if cpc.parts.has("sto"):
+				cpc.parts.sto["virus"] = 0
+		else:
+			for cat in cpc.parts:
+				cpc.parts[cat].d = minf(float(cpc.parts[cat].d), 0.06)
+			if o.get("paste", false):
+				cpc.paste = 0.75
+		_refresh(cpc)
+		pcs_changed.emit()
+		return tr(str(o.client))
+	var parts_list := inventory.duplicate()
+	for pc in pcs:
+		if str(pc.owner) == "me":
+			parts_list.append_array(pc.parts.values())
+	for inst in parts_list:
+		var fx := fault_fix(inst)
+		if fx in ["", "replace", "chip"] or (fx == "bga" and skill < 2):
+			continue
+		var cost := int(Data.FAULTS[fault_of(inst)].cost)
+		if cost > money:
+			continue
+		money -= cost
+		set_fault(inst, "")
+		inst["k"] = true
+		inventory_changed.emit()
+		pcs_changed.emit()
+		return Data.short_name(inst.id)
+	return ""
+
+
+func _staff_sell(skill: int) -> int:
+	for pc in pcs.duplicate():
+		if str(pc.owner) == "me" and pc.has("ask") and pc_works(pc) and int(pc.ask) <= int(pc_value(pc) * (1.05 + 0.1 * skill)) \
+				and rng.randf() < 0.35 + 0.15 * skill:
+			var p := int(pc.ask)
+			unlist_pc(pc)
+			pcs.erase(pc)
+			_earn(p)
+			bump("sold_pcs")
+			return p
+	return 0
+
+
+# ---------------------------------------------------------------- jobs without a PC (laptop, recovery, water)
+
+## ok: the minigame result. Fail: try again, small penalty. Returns the money received.
+func finish_job(order: Dictionary, ok: bool) -> int:
+	if not order in orders or not order.get("job", false) or str(order.stage) != "on_bench":
+		return 0
+	add_time(45)
+	if not ok:
+		order["fails"] = int(order.get("fails", 0)) + 1
+		rep = maxi(0, rep - 1)
+		notify.emit(tr("NOTE_JOB_FAIL"), "warn")
+		_post(order.client, "client", "MSG_JOB_RETRY")
+		orders_changed.emit()
+		return 0
+	var stars := clampi(5 - mini(3, maxi(0, day - int(order.deadline))) - mini(2, int(order.get("fails", 0))), 1, 5)
+	return _payout(order, stars)
+
+
+# ---------------------------------------------------------------- cities
+
+func _city_of(place_id: String) -> String:
+	return home_city if place_id == "home" else str(Data.PLACES[place_id].city)
+
+
+## Move the whole workshop to another city: clients pay more there.
+func move_home(c: String) -> bool:
+	if not Data.CITIES.has(c) or c == home_city:
+		return false
+	var info: Dictionary = Data.CITIES[c]
+	if level < int(info.lvl):
+		notify.emit(tr("NOTE_NEED_LEVEL").format({"n": info.lvl}), "warn")
+		return false
+	if home < 2:
+		notify.emit(tr("NOTE_NEED_KIOSK"), "warn")
+		return false
+	if not _pay(int(info.move)):
+		return false
+	home_city = c
+	city = c
+	place = "home"
+	add_time(240)
+	notify.emit(tr("NOTE_MOVED").format({"item": tr(str(info.name))}), "good")
+	city_changed.emit()
+	place_changed.emit()
+	return true
+
+
+## Keeps chat history (free text is stored as is).
+func post_chat(key: String, from: String, text: String, args := {}) -> void:
+	_post(key, from, text, args)

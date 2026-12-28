@@ -77,16 +77,50 @@ const TOOLS := [
 ## XP needed to go from level N to N+1 (index N-1); past the table +300 per level.
 const XP_STEPS := [100, 180, 300, 450, 620, 800, 1000, 1200, 1450, 1700]
 
-## Workshop levels (Game.home). rent is paid every night.
+## Workshop levels (Game.home): garage, room at home, kiosk, service centre, mall flagship. rent is nightly.
 const ROOMS := [
-	{"name": "ROOM_0", "desc": "ROOM_0_D", "price": 0, "lvl": 1, "orders": 2, "offers": 3, "rent": 0, "icon": "bed"},
-	{"name": "ROOM_1", "desc": "ROOM_1_D", "price": 350, "lvl": 2, "orders": 3, "offers": 4, "rent": 4, "icon": "warehouse"},
-	{"name": "ROOM_2", "desc": "ROOM_2_D", "price": 1000, "lvl": 4, "orders": 4, "offers": 4, "rent": 10, "icon": "wrench"},
-	{"name": "ROOM_3", "desc": "ROOM_3_D", "price": 2400, "lvl": 6, "orders": 5, "offers": 5, "rent": 20, "icon": "store"},
-	{"name": "ROOM_4", "desc": "ROOM_4_D", "price": 5500, "lvl": 8, "orders": 6, "offers": 6, "rent": 35, "icon": "building-2"},
+	{"name": "ROOM_0", "desc": "ROOM_0_D", "price": 0, "lvl": 1, "orders": 2, "offers": 3, "rent": 0, "icon": "warehouse"},
+	{"name": "ROOM_1", "desc": "ROOM_1_D", "price": 400, "lvl": 2, "orders": 3, "offers": 4, "rent": 5, "icon": "house"},
+	{"name": "ROOM_2", "desc": "ROOM_2_D", "price": 1500, "lvl": 4, "orders": 4, "offers": 4, "rent": 15, "icon": "store"},
+	{"name": "ROOM_3", "desc": "ROOM_3_D", "price": 4500, "lvl": 6, "orders": 5, "offers": 5, "rent": 35, "icon": "wrench"},
+	{"name": "ROOM_4", "desc": "ROOM_4_D", "price": 12000, "lvl": 9, "orders": 6, "offers": 6, "rent": 70, "icon": "building-2"},
 ]
 
-const CITIES := {"c1": {"name": "CITY_C1", "lvl": 1}, "c2": {"name": "CITY_C2", "lvl": 5}, "c3": {"name": "CITY_C3", "lvl": 7}}
+## move = price of moving the workshop there (Game.move_home), pay = client pay multiplier.
+const CITIES := {"c1": {"name": "CITY_C1", "lvl": 1, "move": 0, "pay": 1.0}, "c2": {"name": "CITY_C2", "lvl": 5, "move": 5000, "pay": 1.15},
+	"c3": {"name": "CITY_C3", "lvl": 7, "move": 14000, "pay": 1.3}}
+
+## Video lessons (RemTube). advanced: the job cannot be done at all before the video. Name SKILL_<ID>, _D.
+const SKILLS := {
+	"dust": {"icon": "brush", "lvl": 1, "advanced": false, "scene": "dust"},
+	"ram": {"icon": "memory-stick", "lvl": 1, "advanced": false, "scene": "ram"},
+	"paste": {"icon": "pipette", "lvl": 1, "advanced": false, "scene": "paste"},
+	"cooler": {"icon": "fan", "lvl": 1, "advanced": false, "scene": "cooler"},
+	"front_panel": {"icon": "plug", "lvl": 1, "advanced": false, "scene": "front_panel"},
+	"psu_cables": {"icon": "plug-zap", "lvl": 1, "advanced": false, "scene": "psu_cables"},
+	"gpu": {"icon": "gpu", "lvl": 1, "advanced": false, "scene": "gpu"},
+	"post_codes": {"icon": "volume-2", "lvl": 1, "advanced": false, "scene": "post_codes"},
+	"os_install": {"icon": "app-window", "lvl": 2, "advanced": false, "scene": "os_install"},
+	"multimeter": {"icon": "gauge", "lvl": 2, "advanced": false, "scene": "multimeter"},
+	"cable_mgmt": {"icon": "cable", "lvl": 3, "advanced": true, "scene": "cable_mgmt"},
+	"solder": {"icon": "flame", "lvl": 3, "advanced": false, "scene": "solder"},
+	"overclock": {"icon": "gauge-circle", "lvl": 4, "advanced": false, "scene": "overclock"},
+	"delid": {"icon": "cpu", "lvl": 5, "advanced": true, "scene": "delid"},
+	"bga": {"icon": "thermometer-sun", "lvl": 5, "advanced": true, "scene": "bga"},
+	"chip_swap": {"icon": "microchip", "lvl": 6, "advanced": true, "scene": "chip_swap"},
+}
+
+## Staff, from room 2 on. role: "scout" finds bargains, "repairer" does simple work, "seller" sells.
+const WORKERS := [
+	{"id": "vitya", "name": "WK_VITYA", "role": "scout", "lvl": 4, "wage": 20, "price": 150, "skill": 1},
+	{"id": "arsen", "name": "WK_ARSEN", "role": "seller", "lvl": 4, "wage": 25, "price": 200, "skill": 1},
+	{"id": "sonya", "name": "WK_SONYA", "role": "repairer", "lvl": 5, "wage": 35, "price": 300, "skill": 1},
+	{"id": "gleb", "name": "WK_GLEB", "role": "scout", "lvl": 7, "wage": 45, "price": 700, "skill": 2},
+	{"id": "nika", "name": "WK_NIKA", "role": "repairer", "lvl": 8, "wage": 60, "price": 900, "skill": 2},
+]
+
+## People who buy whole computers from you (names NM_B1.. and a persona).
+const BUYERS := {"NM_B1": "kind", "NM_B2": "stingy", "NM_B3": "gamer", "NM_B4": "picky", "NM_B5": "hurry", "NM_B6": "stingy"}
 
 ## open/close are hours; pos is a 0..1 point on the city map; name = "PLACE_" + id.to_upper().
 const PLACES := {
@@ -199,6 +233,7 @@ func _init() -> void:
 	_fill_coolers()
 	_fill_storage()
 	_fill_cases()
+	_fill_more()
 
 
 func _add(id: String, cat: String, price: int, year: int, extra := {}) -> void:
@@ -372,6 +407,94 @@ func _fill_cases() -> void:
 	_case("Corsair 4000D Airflow", 95, 2020, "#17181b", true, false, "ATX", 360, 170, 280)
 	_case("be quiet! Pure Base 500DX", 105, 2020, "#0f1013", true, true, "ATX", 369, 190, 360)
 	_case("Lian Li O11 Dynamic EVO", 170, 2021, "#e9ebee", true, true, "ATX", 420, 167, 360)
+
+
+## Parts carried over from the first game (full list) and the Celerons and Pentiums a garage starts with.
+func _fill_more() -> void:
+	# name, price, year, socket, cores, threads, tdp, perf, igpu, old
+	for c in [["Intel Celeron G530", 5, 2011, "LGA1155", 2, 2, 65, 12, true, true], ["Intel Pentium G2030", 8, 2013, "LGA1155", 2, 2, 55, 15, true, true],
+			["Intel Celeron G1840", 7, 2014, "LGA1150", 2, 2, 53, 14, true, true], ["Intel Pentium G3258", 14, 2014, "LGA1150", 2, 2, 53, 17, true, true],
+			["Intel Celeron G3930", 12, 2017, "LGA1151", 2, 2, 51, 17, true, true], ["Intel Pentium G4560", 22, 2017, "LGA1151", 2, 4, 54, 26, true, true],
+			["Intel Celeron G5905", 30, 2020, "LGA1200", 2, 2, 58, 22, true, false], ["Intel Pentium Gold G6400", 45, 2020, "LGA1200", 2, 4, 58, 29, true, false],
+			["Intel Celeron G6900", 40, 2022, "LGA1700", 2, 2, 46, 30, true, false], ["AMD Athlon 200GE", 20, 2018, "AM4", 2, 4, 35, 22, true, true],
+			["AMD Athlon II X4 640", 10, 2010, "AM3+", 4, 4, 95, 17, false, true], ["Intel Core i3-2100", 12, 2011, "LGA1155", 2, 4, 65, 17, true, true],
+			["Intel Core i5-2500K", 28, 2011, "LGA1155", 4, 4, 95, 26, true, true], ["Intel Core i7-2600K", 40, 2011, "LGA1155", 4, 8, 95, 31, true, true],
+			["Intel Core i7-3770K", 55, 2012, "LGA1155", 4, 8, 77, 34, true, true], ["AMD FX-8350", 35, 2012, "AM3+", 8, 8, 125, 26, false, true],
+			["Intel Core i5-6500", 45, 2015, "LGA1151", 4, 4, 65, 33, true, true], ["Intel Core i7-6700K", 90, 2015, "LGA1151", 4, 8, 91, 43, true, true],
+			["Intel Core i7-7700K", 110, 2017, "LGA1151", 4, 8, 91, 47, true, true], ["Intel Core i3-8100", 50, 2017, "LGA1151 v2", 4, 4, 65, 34, true, false],
+			["Intel Core i5-8400", 75, 2017, "LGA1151 v2", 6, 6, 65, 46, true, false], ["Intel Core i7-8700K", 140, 2017, "LGA1151 v2", 6, 12, 95, 58, true, false],
+			["Intel Core i5-9600K", 110, 2018, "LGA1151 v2", 6, 6, 95, 53, true, false], ["Intel Core i9-9900K", 200, 2018, "LGA1151 v2", 8, 16, 95, 68, true, false],
+			["Intel Core i5-11400F", 110, 2021, "LGA1200", 6, 12, 65, 62, false, false], ["Intel Core i9-10900K", 280, 2020, "LGA1200", 10, 20, 125, 76, true, false],
+			["Intel Core i7-12700K", 250, 2021, "LGA1700", 12, 20, 125, 99, true, false], ["Intel Core i9-13900K", 420, 2022, "LGA1700", 24, 32, 125, 134, true, false],
+			["Intel Core i9-14900K", 480, 2023, "LGA1700", 24, 32, 125, 139, true, false], ["Intel Core Ultra 9 285K", 580, 2024, "LGA1851", 24, 24, 125, 139, true, false],
+			["AMD Ryzen 5 2600", 65, 2018, "AM4", 6, 12, 65, 45, false, true], ["AMD Ryzen 7 3700X", 140, 2019, "AM4", 8, 16, 65, 66, false, false],
+			["AMD Ryzen 9 3900X", 220, 2019, "AM4", 12, 24, 105, 80, false, false], ["AMD Ryzen 5 5600X", 140, 2020, "AM4", 6, 12, 65, 75, false, false],
+			["AMD Ryzen 7 5700X3D", 200, 2024, "AM4", 8, 16, 105, 85, false, false], ["AMD Ryzen 9 5950X", 380, 2020, "AM4", 16, 32, 105, 100, false, false],
+			["AMD Ryzen 5 7600X", 220, 2022, "AM5", 6, 12, 105, 90, true, false], ["AMD Ryzen 9 7950X", 550, 2022, "AM5", 16, 32, 170, 132, true, false],
+			["AMD Ryzen 5 9600X", 250, 2024, "AM5", 6, 12, 65, 98, true, false], ["AMD Ryzen 9 9950X3D", 700, 2025, "AM5", 16, 32, 170, 160, true, false]]:
+		_cpu(c[0], c[1], c[2], c[3], c[4], c[5], c[6], c[7], c[8], c[9])
+	# name, price, year, tdp, perf, vram, length, fans, color, old
+	for g in [["NVIDIA GeForce GTX 660", 30, 2012, 140, 22, 2, 240, 2, "#2b2b2e", true], ["NVIDIA GeForce GTX 750 Ti", 35, 2014, 60, 17, 2, 170, 1, "#2b2b2e", true],
+			["NVIDIA GeForce GTX 760", 40, 2013, 170, 26, 2, 240, 2, "#222327", true], ["NVIDIA GeForce GTX 960", 55, 2015, 120, 31, 2, 240, 2, "#232428", true],
+			["NVIDIA GeForce GTX 970", 75, 2014, 145, 44, 4, 267, 2, "#232428", true], ["AMD Radeon RX 470", 80, 2016, 120, 46, 4, 240, 2, "#331d1f", true],
+			["NVIDIA GeForce GTX 1070", 140, 2016, 150, 66, 8, 267, 2, "#28292d", true], ["NVIDIA GeForce GTX 1080", 180, 2016, 180, 80, 8, 267, 2, "#28292d", true],
+			["NVIDIA GeForce GTX 1660 Super", 150, 2019, 125, 66, 6, 230, 2, "#2a2d33", true], ["NVIDIA GeForce RTX 2070 Super", 240, 2019, 215, 106, 8, 270, 2, "#2f3237", true],
+			["NVIDIA GeForce RTX 2080 Ti", 360, 2018, 250, 132, 11, 270, 2, "#2f3237", true], ["NVIDIA GeForce RTX 3060 Ti", 310, 2020, 200, 120, 8, 240, 2, "#22252b", true],
+			["NVIDIA GeForce RTX 3080", 500, 2020, 320, 167, 10, 290, 3, "#1e2025", true], ["NVIDIA GeForce RTX 3090", 720, 2020, 350, 186, 24, 310, 3, "#17181b", true],
+			["AMD Radeon RX 6800 XT", 420, 2020, 300, 175, 16, 270, 3, "#231416", true], ["NVIDIA GeForce RTX 4060 Ti", 390, 2023, 160, 130, 8, 240, 2, "#24282e", false],
+			["NVIDIA GeForce RTX 4070", 540, 2023, 200, 160, 12, 240, 2, "#24282e", false], ["NVIDIA GeForce RTX 4080", 1000, 2022, 320, 235, 16, 310, 3, "#17181b", true],
+			["AMD Radeon RX 7600", 250, 2023, 165, 104, 8, 204, 2, "#2a2024", false], ["AMD Radeon RX 7900 XTX", 880, 2022, 355, 248, 24, 290, 3, "#141012", false],
+			["NVIDIA GeForce RTX 5070", 560, 2025, 250, 182, 12, 242, 2, "#2f343c", false], ["NVIDIA GeForce RTX 5070 Ti", 750, 2025, 300, 238, 16, 304, 3, "#23262c", false],
+			["NVIDIA GeForce RTX 5090", 2100, 2025, 575, 390, 32, 340, 3, "#101114", false]]:
+		_gpu(g[0], g[1], g[2], g[3], g[4], g[5], g[6], g[7], g[8], g[9])
+	# name, price, year, socket, ram, form, m2, color, old
+	for m in [["ASUS P8H61-M LX", 25, 2011, "LGA1155", "DDR3", "mATX", false, "#1d5c3b", true], ["Gigabyte GA-Z77X-UD3H", 45, 2012, "LGA1155", "DDR3", "ATX", false, "#1d3b5c", true],
+			["Gigabyte GA-970A-DS3P", 35, 2012, "AM3+", "DDR3", "ATX", false, "#1d3b5c", true], ["MSI H81M-P33", 30, 2014, "LGA1150", "DDR3", "mATX", false, "#3a2f28", true],
+			["ASUS Z97-A", 55, 2014, "LGA1150", "DDR3", "ATX", true, "#2b2f36", true], ["Gigabyte H110M-S2H", 40, 2016, "LGA1151", "DDR4", "mATX", false, "#2b2f36", true],
+			["ASUS Z170-A", 65, 2015, "LGA1151", "DDR4", "ATX", true, "#2b2f36", true], ["MSI B360M PRO-VDH", 55, 2018, "LGA1151 v2", "DDR4", "mATX", true, "#26282d", true],
+			["ASUS ROG STRIX Z390-E", 110, 2018, "LGA1151 v2", "DDR4", "ATX", true, "#17181c", true], ["MSI B460M-A PRO", 70, 2020, "LGA1200", "DDR4", "mATX", true, "#26282d", false],
+			["ASUS TUF Gaming Z590-PLUS", 130, 2021, "LGA1200", "DDR4", "ATX", true, "#1c1d20", false], ["MSI PRO B660M-A DDR4", 110, 2022, "LGA1700", "DDR4", "mATX", true, "#24262b", false],
+			["Gigabyte B760M DS3H DDR4", 105, 2023, "LGA1700", "DDR4", "mATX", true, "#202226", false], ["ASUS ROG STRIX Z790-E", 330, 2022, "LGA1700", "DDR5", "ATX", true, "#121317", false],
+			["ASUS ROG MAXIMUS Z890 HERO", 600, 2024, "LGA1851", "DDR5", "ATX", true, "#0f1013", false], ["MSI B350 TOMAHAWK", 50, 2017, "AM4", "DDR4", "ATX", true, "#2b1a1a", true],
+			["ASUS TUF B450-PLUS", 70, 2018, "AM4", "DDR4", "ATX", true, "#1c1d20", false], ["MSI B550-A PRO", 100, 2020, "AM4", "DDR4", "ATX", true, "#24262b", false],
+			["ASUS ROG STRIX X570-E", 220, 2019, "AM4", "DDR4", "ATX", true, "#121317", false], ["Gigabyte B650 AORUS ELITE AX", 190, 2022, "AM5", "DDR5", "ATX", true, "#14161a", false],
+			["ASUS ROG CROSSHAIR X870E HERO", 630, 2024, "AM5", "DDR5", "ATX", true, "#0f1013", false]]:
+		_mb(m[0], m[1], m[2], m[3], m[4], m[5], m[6], m[7], m[8])
+	# name, price, year, type, gb, mhz, sticks, rgb, color, old
+	for r in [["Samsung 2GB DDR3-1333", 3, 2010, "DDR3", 2, 1333, 1, false, "#1f6b3a", true], ["Kingston 4GB DDR3-1333", 6, 2012, "DDR3", 4, 1333, 1, false, "#1f6b3a", true],
+			["Corsair Vengeance 8GB DDR3-1600", 15, 2012, "DDR3", 8, 1600, 2, false, "#1d1d1f", true], ["Kingston HyperX 16GB DDR3-1866", 28, 2013, "DDR3", 16, 1866, 2, false, "#2566d6", true],
+			["Crucial 8GB DDR4-2666", 14, 2018, "DDR4", 8, 2666, 1, false, "#1f6b3a", false], ["Kingston HyperX Fury 8GB DDR4-2400", 18, 2016, "DDR4", 8, 2400, 1, false, "#18191c", true],
+			["Corsair Vengeance LPX 16GB DDR4-3200", 35, 2019, "DDR4", 16, 3200, 2, false, "#141416", false], ["G.Skill Trident Z RGB 32GB DDR4-3600", 70, 2018, "DDR4", 32, 3600, 2, true, "#2a2c31", false],
+			["Kingston Fury Renegade 32GB DDR4-3600", 80, 2021, "DDR4", 32, 3600, 2, true, "#141416", false], ["Kingston Fury Beast 16GB DDR5-5200", 55, 2022, "DDR5", 16, 5200, 2, false, "#18191c", false],
+			["Corsair Vengeance 32GB DDR5-6000", 95, 2023, "DDR5", 32, 6000, 2, false, "#141416", false], ["TeamGroup T-Force Delta RGB 32GB DDR5-6400", 125, 2023, "DDR5", 32, 6400, 2, true, "#e9ecf3", false],
+			["Corsair Dominator Titanium 64GB DDR5-6600", 260, 2024, "DDR5", 64, 6600, 2, true, "#c9ced6", false]]:
+		_ram(r[0], r[1], r[2], r[3], r[4], r[5], r[6], r[7], r[8], r[9])
+	# name, price, year, watt, grade, old
+	for u in [["Noname 400W", 12, 2010, 400, 1, true], ["DeepCool PK550D", 45, 2021, 550, 2, false], ["be quiet! System Power 10 650W", 65, 2023, 650, 2, false],
+			["Cooler Master MWE 750 Gold", 80, 2021, 750, 2, false], ["Corsair RM750e", 95, 2023, 750, 3, false], ["MSI MPG A1000G", 170, 2022, 1000, 3, false],
+			["be quiet! Dark Power 13 1000W", 240, 2022, 1000, 3, false], ["Corsair HX1200i", 260, 2022, 1200, 3, false], ["ASUS ROG Thor 1600W", 450, 2023, 1600, 3, false]]:
+		_psu(u[0], u[1], u[2], u[3], u[4], "#141416", u[5])
+	var modern := ["LGA1155", "LGA1150", "LGA1151", "LGA1151 v2", "LGA1200", "LGA1700", "LGA1851", "AM4", "AM5"]
+	# name, price, year, kind, cap, color, height, rad
+	for k in [["be quiet! Pure Rock 2", 40, 2019, "tower", 150, "#1a1a1a", 155, 0], ["Arctic Freezer 36", 35, 2024, "tower", 170, "#1f1f22", 159, 0],
+			["Noctua NH-U12S", 70, 2013, "tower", 175, "#9c7a5a", 158, 0], ["DeepCool AK620", 60, 2021, "dual", 210, "#1a1a1c", 160, 0],
+			["Corsair iCUE H150i Elite", 190, 2021, "aio", 285, "#1a1a1c", 60, 360], ["Lian Li Galahad II 360", 150, 2023, "aio", 285, "#ebebf0", 60, 360],
+			["NZXT Kraken Elite 360", 260, 2023, "aio", 290, "#e6e6eb", 60, 360]]:
+		_cool(k[0], k[1], k[2], k[3], k[4], k[5], k[6], modern, k[7])
+	# name, price, year, kind, gb, old
+	for d in [["Hitachi 160GB", 5, 2009, "hdd", 160, true], ["Seagate Barracuda 500GB", 12, 2012, "hdd", 500, true], ["Seagate IronWolf 4TB", 95, 2018, "hdd", 4000, false],
+			["Crucial MX500 500GB", 35, 2018, "ssd", 500, false], ["Samsung 870 EVO 1TB", 65, 2021, "ssd", 1000, false], ["Crucial P3 1TB", 50, 2022, "nvme", 1000, false],
+			["Samsung 980 1TB", 65, 2021, "nvme", 1000, false], ["WD Black SN850X 2TB", 140, 2023, "nvme", 2000, false]]:
+		_sto(d[0], d[1], d[2], d[3], d[4], "#22242a", d[5])
+	# name, price, year, color, glass, rgb, form, max_gpu, max_cool, rad, old
+	for x in [["Office ATX Case", 8, 2008, "#bfbdb3", false, false, "ATX", 280, 150, 0, true], ["Zalman S3", 35, 2015, "#1f1f22", false, false, "ATX", 330, 162, 240, false],
+			["DeepCool MATREXX 40", 40, 2019, "#1a1a1c", true, false, "mATX", 320, 165, 240, false], ["NZXT H510", 70, 2019, "#f2f2f5", true, false, "ATX", 369, 165, 280, false],
+			["Lian Li Lancool 216", 95, 2022, "#1f1f22", true, true, "ATX", 392, 180, 360, false], ["HYTE Y70", 230, 2023, "#d9d9e6", true, true, "ATX", 422, 170, 360, false],
+			["Jonsbo D41 Mesh Pink", 70, 2023, "#f59ec2", true, false, "ATX", 400, 168, 360, false], ["Montech AIR 903 MAX", 80, 2023, "#1a1a1c", true, true, "ATX", 400, 180, 360, false],
+			["Fractal Design North", 140, 2023, "#2a3330", true, false, "ATX", 355, 170, 360, false], ["Corsair 2500X", 150, 2024, "#f0f0f5", true, true, "mATX", 400, 170, 360, false],
+			["NZXT H9 Flow", 165, 2023, "#1a1a1c", true, true, "ATX", 435, 165, 360, false], ["be quiet! Dark Base 701", 190, 2022, "#121214", true, true, "ATX", 430, 190, 420, false],
+			["Cooler Master HAF 700", 280, 2022, "#52555c", true, true, "ATX", 490, 166, 420, false]]:
+		_case(x[0], x[1], x[2], x[3], x[4], x[5], x[6], x[7], x[8], x[9], x[10])
 
 
 func get_part(id: String) -> Dictionary:
