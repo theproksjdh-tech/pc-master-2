@@ -24,8 +24,11 @@ func run(main) -> void:
 	test_i18n()
 	test_first_order_repair()
 	test_first_order_replace()
+	test_faults()
+	test_first_days()
 	test_bot(45, 777)
 	test_bot(30, 4242)
+	test_late_and_broke()
 	test_misc()
 	test_save_load()
 	print("completed by type: ", done_by_type)
@@ -295,6 +298,17 @@ func solve(o: Dictionary, pc: Dictionary) -> void:
 				return
 			Game.inspect(inst)
 			var fix := str(Data.FAULTS[inst.f].fix)
+			if fix == "chip" and Game.tools.has("hotair"):
+				for attempt in 3:
+					if Game.chip_count(inst.id) == 0:
+						for c in Game.chip_stall:
+							if c.id == inst.id and Game.money >= int(c.price):
+								Game.buy_chip(c)
+								break
+					if Game.apply_repair(inst, "chip", true) != "dud":
+						break
+				if Game.fault_of(inst) == "":
+					return
 			var tool_needed: String = Data.FIX_TOOL.get(fix, "")
 			if fix != "replace" and (tool_needed == "" or Game.tools.has(tool_needed)) and not (fix == "chip"):
 				Game.apply_repair(inst, fix, true)
@@ -413,66 +427,235 @@ func test_build_budgets() -> void:
 			check(plan._cost <= int(b.budget) * 0.97, "build %s budget too small: %d > %d" % [kind, plan._cost, b.budget])
 
 
-func test_bot(days: int, seed: int) -> void:
-	Game.rng.seed = seed
+## One morning-to-evening of the bot; frugal = how much money it keeps before buying tools.
+func bot_day(frugal: int) -> void:
+	for o in Game.orders.duplicate():
+		if o.stage == "offer" and Game.active_orders().size() < Game.max_orders():
+			if o.type == "build" and Game.money + int(o.deposit) < int(o.budget):
+				Game.decline(o)
+				continue
+			check_order_texts(o)
+			Game.accept(o)
+		if o.stage == "pickup":
+			Game.pickup(o)
+	for o in Game.active_orders():
+		if o.stage in ["on_bench", "ready"]:
+			var pc := Game.order_pc(o)
+			check(not pc.is_empty(), "order without PC")
+			if pc.is_empty():
+				continue
+			Game.put_on_bench(pc)
+			solve(o, pc)
+			if Game.can_deliver(o, pc):
+				if Game.deliver(o, pc) >= 0:
+					done_by_type[o.type] = int(done_by_type.get(o.type, 0)) + 1
+			elif Game.day >= int(o.deadline):
+				var why: String = "%s %s %s need %s money %d budget %d" % [o.type, o.fault, Game.deliver_issues(o, pc), o.need, Game.money, o.budget]
+				stuck[why] = int(stuck.get(why, 0)) + 1
+	# spare money goes into tools, the workshop and the debt
+	for t in ["strap", "solder", "multimeter", "psu_tester", "postcard", "programmer", "paste_pro", "hotair", "microscope", "compressor"]:
+		var price := int(Data.tool_info(t).price)
+		if not Game.tools.has(t) and Game.money > price + frugal:
+			Game.buy_tool(t)
+			break
+	if Game.home + 1 < Data.ROOMS.size() and Game.money > int(Data.ROOMS[Game.home + 1].price) + 400:
+		Game.upgrade_room()
+	if Game.money > 500:
+		Game.pay_debt(Game.money - 450)
+	for i in Game.inventory.duplicate():
+		if not i.has("cl") and Game.inventory.size() > 6:
+			Game.quick_sell(i)
+	for i in Game.daily_tasks().size():
+		Game.claim_daily(i)
+	if Game.quest().get("done", false):
+		Game.claim_quest()
+	check(Game.money >= 0 and Game.debt >= 0 and Game.rep >= 0 and Game.rep <= 100, "balances")
+
+
+func test_bot(days: int, run_seed: int) -> void:
+	seed(run_seed)                # shuffle() uses the global generator
+	Game.rng.seed = run_seed
 	Game.new_game()
 	test_build_budgets()
 	var start_level := Game.level
 	var peak := 0
+	var delivered_before := int(Game.stats.get("delivered", 0))
 	for d in days:
-		for o in Game.orders.duplicate():
-			if o.stage == "offer" and Game.active_orders().size() < Game.max_orders():
-				if o.type == "build" and Game.money + int(o.deposit) < int(o.budget):
-					Game.decline(o)
-					continue
-				check_order_texts(o)
-				Game.accept(o)
-			if o.stage == "pickup":
-				Game.pickup(o)
-		for o in Game.active_orders():
-			if o.stage in ["on_bench", "ready"]:
-				var pc := Game.order_pc(o)
-				check(not pc.is_empty(), "order without PC")
-				if pc.is_empty():
-					continue
-				Game.put_on_bench(pc)
-				solve(o, pc)
-				if Game.can_deliver(o, pc):
-					if Game.deliver(o, pc) >= 0:
-						done_by_type[o.type] = int(done_by_type.get(o.type, 0)) + 1
-				elif Game.day >= int(o.deadline):
-					var why: String = "%s %s %s" % [o.type, o.fault, Game.deliver_issues(o, pc)]
-					stuck[why] = int(stuck.get(why, 0)) + 1
-		# spare money goes into tools, the workshop and the debt
-		for t in ["strap", "solder", "multimeter", "psu_tester", "postcard", "programmer", "paste_pro", "hotair", "microscope", "compressor"]:
-			var price := int(Data.tool_info(t).price)
-			if not Game.tools.has(t) and Game.money > price + 250:
-				Game.buy_tool(t)
-				break
-		if Game.home + 1 < Data.ROOMS.size() and Game.money > int(Data.ROOMS[Game.home + 1].price) + 400:
-			Game.upgrade_room()
-		if Game.money > 500:
-			Game.pay_debt(Game.money - 450)
-		for i in Game.inventory.duplicate():
-			if not i.has("cl") and Game.inventory.size() > 6:
-				Game.quick_sell(i)
-		for i in Game.daily_tasks().size():
-			Game.claim_daily(i)
-		if Game.quest().get("done", false):
-			Game.claim_quest()
-		check(Game.money >= 0 and Game.debt >= 0 and Game.rep >= 0 and Game.rep <= 100, "balances")
+		bot_day(250)
 		peak = maxi(peak, Game.money)
 		var s := Game.end_day()
 		check(Game.day == d + 2 and s.day == d + 1, "day counter")
 		if Game.orders.filter(func(o): return o.stage == "offer" or o.accepted).is_empty():
 			check(false, "day %d: no orders at all" % Game.day)
-	var total := 0
-	for k in done_by_type:
-		total += done_by_type[k]
 	print("bot seed %d: %d days, level %d, money %d (peak %d), debt %d, rep %d, tools %d, room %d, quest %d, reviews %d" % [
-		seed, days, Game.level, Game.money, peak, Game.debt, Game.rep, Game.tools.size(), Game.home, Game.quest_i, Game.reviews.size()])
+		run_seed, days, Game.level, Game.money, peak, Game.debt, Game.rep, Game.tools.size(), Game.home, Game.quest_i, Game.reviews.size()])
 	check(Game.level > start_level + 2, "levels progress")
-	check(int(Game.stats.get("delivered", 0)) > days / 2, "orders get delivered")
+	check(int(Game.stats.get("delivered", 0)) - delivered_before > days / 2, "orders get delivered")
+
+
+## The first days of a beginner, with two bad days when all the money is wasted.
+func test_first_days() -> void:
+	for run_seed in [3, 14, 159, 2653]:
+		seed(run_seed)
+		Game.rng.seed = run_seed
+		Game.new_game()
+		var line := []
+		var broke_day := -1
+		for d in 10:
+			var wasted := d == 2 or d == 5
+			if wasted:
+				for i in Game.inventory.duplicate():
+					Game.quick_sell(i)
+				Game._pay(Game.money)
+				broke_day = d
+			check(not Game.orders.filter(func(o): return o.stage == "offer" or o.accepted).is_empty(), "seed %d day %d: no work" % [run_seed, d + 1])
+			if Game.money < 100:
+				var free := Game.orders.any(func(o): return o.type in ["clean", "virus"] and o.stage != "done")
+				var busy := Game.active_orders().size() >= Game.max_orders()
+				check(free or busy, "seed %d day %d: broke and no free job" % [run_seed, d + 1])
+			var before := int(Game.stats.get("delivered", 0))
+			bot_day(150)
+			line.append("d%d $%d/%d" % [d + 1, Game.money, int(Game.stats.get("delivered", 0)) - before])
+			if broke_day >= 0 and d >= broke_day + 2:
+				check(Game.money > 0 or int(Game.stats.get("delivered", 0)) > before, "seed %d: no recovery after going broke" % run_seed)
+				broke_day = -1
+			Game.end_day()
+		print("first days, seed %d (money/orders done): %s | level %d, debt %d, rep %d" % [run_seed, ", ".join(line), Game.level, Game.debt, Game.rep])
+
+
+# ---------------------------------------------------------------- every fault
+
+func symptom_shows(pc: Dictionary, f: String) -> bool:
+	var post := Game.post_check(pc)
+	var b := Game.bench_calc(pc)
+	match str(Data.FAULTS[f].boot):
+		"nopower", "nopost", "beeps", "noimage":
+			return not post.ok and post.boot == Data.FAULTS[f].boot
+		"noboot":
+			return post.no_boot
+		"cmos_err":
+			return post.cmos_err
+		"slow":
+			return post.slow
+		"reboot":
+			return b.reboot
+		"hot_gpu":
+			return b.throttle and b.gpu_temp >= 90
+		"hot_cpu":
+			return b.throttle
+		"artifacts":
+			return b.artifacts
+	return false
+
+
+func test_faults() -> void:
+	seed(11)
+	Game.rng.seed = 11
+	Game.new_game()
+	Game.level = 9
+	Game.money = 100000
+	for t in Data.TOOLS:
+		Game.tools[t.id] = true
+	var tested := 0
+	for f in Data.FAULTS:
+		if f == "burnt":
+			continue
+		var pc := {}
+		for attempt in 30:
+			pc = Game._faulty_pc(f)
+			if not pc.is_empty():
+				break
+		check(not pc.is_empty(), "fault %s never appears" % f)
+		if pc.is_empty():
+			continue
+		tested += 1
+		Game.pcs.append(pc)
+		var cat: String = Data.FAULTS[f].cat
+		var inst: Dictionary = pc.parts[cat]
+		check(symptom_shows(pc, f), "fault %s has no symptom (%s)" % [f, Game.post_check(pc).reason])
+		Game.inspect(inst)
+		if not inst.k:
+			Game.test_part(inst)
+		if not inst.k and str(Data.FAULT_SIGN.get(f, "")) != "":
+			Game.scope_found(inst, [Data.FAULT_SIGN[f]])
+		check(inst.k, "fault %s cannot be found" % f)
+		var fix := str(Data.FAULTS[f].fix)
+		if fix == "replace":
+			var rep := Game._replacement(pc, cat)
+			check(Data.parts.has(rep.id) and rep.cost > 0, "no replacement for %s" % f)
+			var spare := Game.make_inst(rep.id)
+			Game.inventory.append(spare)
+			check(swap(pc, cat, spare), "replacement for %s does not fit" % f)
+			if cat == "sto":
+				check(Game.post_check(pc).no_boot, "a new drive has no system yet")
+				Game.set_sys(pc, "os", true)
+		else:
+			check(cat in Data.REPAIR_METHODS and fix in Data.REPAIR_METHODS[cat], "method %s not offered for %s" % [fix, f])
+			if fix == "chip":
+				Game._add_chip(inst.id, false)
+			check(Game.apply_repair(inst, fix, true) == "fixed", "repair of %s" % f)
+		Game.connect_cables(pc, 0.8)
+		var post := Game.post_check(pc)
+		var b := Game.bench_calc(pc)
+		check(post.ok and not post.fan_error and not post.cmos_err and not post.slow and not b.reboot and not b.throttle and not b.artifacts,
+			"still broken after fixing %s: %s %s %s" % [f, post.reason, b.temp, b.gpu_temp])
+		Game.pcs.erase(pc)
+	# a burnt part shows up and only a new one helps
+	for cat in ["psu", "mb", "cpu", "ram", "gpu", "sto", "cool"]:
+		var pc := Game._build_client_pc(Game.RIGS[9])
+		Game.set_fault(pc.parts[cat], "burnt")
+		var post := Game.post_check(pc)
+		var b := Game.bench_calc(pc)
+		check(not post.ok or post.fan_error or b.throttle, "burnt %s has no symptom" % cat)
+		check(not Game.can_repair(pc.parts[cat]), "burnt %s must not be repairable" % cat)
+	print("faults checked: %d of %d" % [tested + 1, Data.FAULTS.size()])
+
+
+# ---------------------------------------------------------------- missed deadlines and empty pockets
+
+func test_late_and_broke() -> void:
+	Game.rng.seed = 21
+	Game.new_game()
+	Game.rep = 50
+	Game.level = 4
+	var o := story("NM_GALYA")
+	Game.accept(o)
+	var pc := Game.pickup(o)
+	var build := Game.gen_order("build")
+	Game.accept(build)
+	var empty := Game.pickup(build)
+	check(not empty.is_empty() and empty.parts.is_empty(), "a build starts from an empty PC")
+	var own_case := Game.make_inst("DeepCool MATREXX 30")
+	Game.inventory.append(own_case)
+	check(Game.install(empty, own_case), "own case into the client PC")
+	var money := Game.money
+	var debt := Game.debt
+	for i in 14:
+		Game.end_day()
+	check(not o in Game.orders and not build in Game.orders, "overdue orders are cancelled")
+	check(Game.find_pc(int(pc.uid)).is_empty() and Game.find_pc(int(empty.uid)).is_empty(), "client PCs go home")
+	check(Game.inventory.any(func(i): return i.u == own_case.u), "own part comes back")
+	check(Game.rep < 50 and Game.reviews.any(func(r): return r.stars == 1), "bad review")
+	check(Game.money - money <= 0 and Game.money >= 0 and Game.debt >= debt, "deposit returned (money or debt)")
+	# no money at all and only expensive jobs on the phone
+	Game.money = 0
+	Game.level = 5
+	Game.inventory.clear()
+	Game.orders.clear()
+	for i in 3:
+		Game.gen_order("build")
+	Game.end_day()
+	var free := {}
+	for x in Game.orders:
+		if x.stage == "offer" and x.type in ["clean", "virus"]:
+			free = x
+	check(not free.is_empty(), "a free job is offered to a broke player")
+	if free.is_empty():
+		return
+	Game.accept(free)
+	var fpc := Game.pickup(free)
+	solve(free, fpc)
+	check(Game.deliver(free, fpc) > 0 and Game.money > 0, "earned from nothing: %s" % [Game.deliver_issues(free, fpc)])
 
 
 # ---------------------------------------------------------------- markets, repair extras, places
@@ -595,6 +778,15 @@ func test_save_load() -> void:
 	check(Game.day == 3 and Game.money == 50 and Game.inventory.is_empty() and Game.settings.lang == "en" and Game.settings.has("sound"), "defaults filled")
 	Game.end_day()
 	check(Game.day == 4, "plays on after a minimal save")
+	f = FileAccess.open(Game.SAVE_PATH, FileAccess.WRITE)
+	f.store_string(JSON.stringify({"day": 2, "orders": [{"uid": 5, "type": "clean", "client": "NM_ANNA", "stage": "on_bench",
+		"accepted": true, "pc": 7}, {"uid": 6}], "pcs": [{"uid": 7, "owner": "client", "order": 5}]}))
+	f.close()
+	check(Game.load_game() and Game.orders.size() == 1, "load a save with half-filled orders")
+	var half: Dictionary = Game.order_pc(Game.orders[0])
+	check(not Game.deliver_issues(Game.orders[0], half).is_empty(), "half-filled order is checked without errors")
+	Game.end_day()
+	check(Game.day == 3, "plays on after half-filled orders")
 	DirAccess.remove_absolute(Game.SAVE_PATH)
 	check(not Game.load_game(), "no save")
 	Game.settings.lang = "ru"

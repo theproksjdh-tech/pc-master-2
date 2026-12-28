@@ -6,10 +6,6 @@ func title() -> String:
 	return "SH_SETTINGS"
 
 
-func accent() -> Color:
-	return Color("5d6b8c")
-
-
 func watch() -> Array:
 	return []
 
@@ -24,7 +20,7 @@ func build() -> void:
 			main.shell["tut_done"] = true
 			Sfx.play("pop")
 			mark_dirty()))
-	var reset := UI.button(tr("SH_NEW_GAME"), func(): main._ask_new_game(), UI.CARD, 88, 24, "triangle-alert")
+	var reset := UI.button(tr("SH_NEW_GAME"), func(): main._ask_new_game(), UI.CARD2, 88, 24, "triangle-alert")
 	body.add_child(reset)
 
 
@@ -33,7 +29,7 @@ func _row(icon_name: String, label: String, value: String, cb: Callable) -> Cont
 	t.custom_minimum_size.y = 96
 	var h := UI.hbox(14)
 	t.add_child(h)
-	h.add_child(disc(icon_name, UI.ACCENT, 64))
+	h.add_child(disc(icon_name, UI.TEXT, 64))
 	var l := wrap_label(label, 22, UI.TEXT, true)
 	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	h.add_child(l)
@@ -56,11 +52,11 @@ func _toggle(icon_name: String, label: String, key: String) -> Control:
 	t.custom_minimum_size.y = 96
 	var h := UI.hbox(14)
 	t.add_child(h)
-	h.add_child(disc(icon_name, UI.GREEN if on else UI.MUTED, 64))
+	h.add_child(disc(icon_name, UI.TEXT if on else UI.MUTED, 64))
 	var l := wrap_label(label, 22, UI.TEXT, true)
 	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	h.add_child(l)
-	var state := UI.badge(tr("SH_ON") if on else tr("SH_OFF"), UI.GREEN if on else UI.MUTED, 20, "circle-check" if on else "ban")
+	var state := UI.badge(tr("SH_ON") if on else tr("SH_OFF"), UI.ACCENT if on else UI.MUTED, 20, "circle-check" if on else "ban")
 	state.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	h.add_child(state)
 	return t

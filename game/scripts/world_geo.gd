@@ -26,6 +26,32 @@ const HOLES_X := [-0.034, 0.082, 0.186]
 const HOLES_Y := [0.436, 0.292, 0.212, 0.152]   # ATX uses rows 0,1,3; mATX rows 0,1,2
 const LEVER_PIVOT := Vector3(0.129, 0.344, MB_Z + 0.006)
 const PLATE_PIVOT := Vector3(0.1, 0.398, MB_Z + 0.008)
+const FEET_Y := -0.0085   # the models' case feet reach this far down; the bench mat is exactly there
+
+## Every colour of the room and its lights (change the workshop mood here). An evening workshop to match
+## the dark UI: graphite green-grey walls, dark wood, dark mat, a warm lamp and a cool rim light, so the
+## computer is the brightest, most contrasting thing in the view.
+const ROOM := {
+	"background": Color("15191c"),
+	"ambient": Color("aab7c2"), "ambient_energy": 0.38, "exposure": 0.92,
+	"key": Color("fff1df"), "key_energy": 0.5,
+	"fill": Color("a9c2e6"), "fill_energy": 0.14,
+	"rim": Color("b4d4ff"), "rim_energy": 0.6,
+	"case_light": Color("eef4ff"), "case_light_energy": 0.12,
+	"lamp_light": Color("ffc98a"), "lamp_energy": 0.24,
+	"bench_a": Color("52392a"), "bench_b": Color("37261c"), "bench_edge": Color("2a1d15"), "legs": Color("1f2427"),
+	"floor_a": Color("2c2620"), "floor_b": Color("201b17"),
+	"mat": Color("1b2224"), "mat_inner": Color("222c2e"), "mat_ring": Color("8c7a46"),
+	"wall": Color("344246"), "wall_side": Color("2d393c"), "skirting": Color("1d2325"),
+	"board": Color("273133"), "board_hole": Color("161c1e"), "shelf": Color("3b2c21"),
+	"box_a": Color("5b4a39"), "box_b": Color("2f4358"), "box_c": Color("4d3b30"), "box_d": Color("5a302c"),
+	"box_e": Color("5f5341"), "box_label": Color("8d897e"),
+	"window_frame": Color("56605f"), "window_sky": Color("22324d"), "window_hills": Color("17241f"),
+	"poster": Color("161c22"), "poster_text": Color("c5f04a"), "clock_face": Color("9aa3a0"),
+	"tool_red": Color("8e3d35"), "tool_blue": Color("35587d"), "tool_green": Color("5c7d2f"),
+	"tool_amber": Color("8f6526"), "tool_violet": Color("52487a"), "steel": Color("7d858f"),
+	"lamp_body": Color("8a6a1c"), "stool": Color("332c40"), "crate": Color("4a382a"),
+}
 
 static var _mats := {}
 
@@ -303,7 +329,7 @@ static func _case(n: Node3D, p: Dictionary, flags: Dictionary) -> void:
 	for k in 9:
 		box(filt, Vector3(0.002, 0.004, 0.13), Vector3(-0.064 + k * 0.016, 0, 0), dark)
 	# glass side panel (closed only when flags.panel)
-	var panel := node(n, "panel", Vector3(0, 0, 0.113))
+	var panel := node(n, "PANEL", Vector3(0, 0, 0.113))
 	side_panel(panel, col, bool(p.get("glass", true)))
 	panel.visible = bool(flags.get("panel", false))
 
@@ -594,9 +620,14 @@ static func gpu_length(p: Dictionary) -> float:
 	return clampf(l, 0.17, 0.34)
 
 
+## The card's power socket, placed as the models put it (their length follows the number of fans).
 static func gpu_power_at(p: Dictionary) -> Vector3:
-	var x := maxf(0.0, 0.212 - gpu_length(p) + 0.03)
-	return Vector3(x, 0.254, 0.024)
+	var fans := int(p.get("fans", 0))
+	if fans <= 0:
+		var tdp := int(p.get("tdp", 120))
+		fans = 1 if tdp < 90 else (2 if tdp < 230 else 3)
+	var model_length: float = [0.178, 0.240, 0.310][clampi(fans, 1, 3) - 1]
+	return Vector3(maxf(0.0, 0.242 - model_length), 0.254, 0.024)
 
 
 static func _gpu(n: Node3D, id: String, p: Dictionary) -> void:
@@ -830,68 +861,98 @@ static func _textured(tex: Texture2D, rough: float, scale: Vector3) -> StandardM
 	return m
 
 
+static var _shadow_tex: ImageTexture
+
+
+## A flat soft dark blob under an object (a cheap stand-in for ambient occlusion).
+static func contact_shadow(parent: Node3D, pos: Vector3, size: Vector2, strength := 0.6) -> MeshInstance3D:
+	if _shadow_tex == null:
+		var img := Image.create(64, 64, false, Image.FORMAT_RGBA8)
+		for y in 64:
+			for x in 64:
+				var d := Vector2((x - 31.5) / 31.5, (y - 31.5) / 31.5)
+				# rounded-rectangle falloff, dense under the object and fading out at the rim
+				var k := pow(pow(absf(d.x), 3.0) + pow(absf(d.y), 3.0), 1.0 / 3.0)
+				img.set_pixel(x, y, Color(0, 0, 0, clampf(1.0 - smoothstep(0.45, 1.0, k), 0.0, 1.0)))
+		img.generate_mipmaps()
+		_shadow_tex = ImageTexture.create_from_image(img)
+	var m := StandardMaterial3D.new()
+	m.albedo_texture = _shadow_tex
+	m.albedo_color = Color(1, 1, 1, strength)
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.render_priority = -1
+	var q := QuadMesh.new()
+	q.size = size
+	var mi := mesh(parent, q, pos, m)
+	mi.rotation.x = -PI / 2
+	mi.name = "contact_shadow"
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return mi
+
+
 ## The room around the bench: returns {root, screen (monitor glass), lamp (OmniLight3D)}.
 static func room() -> Dictionary:
 	var r := Node3D.new()
 	r.name = "room"
-	var bench_wood := _textured(_wood(Color("b9793f"), Color("8f5529"), 5, 3), 0.55, Vector3(1.6, 1.6, 1.6))
-	var floor_wood := _textured(_wood(Color("7a5236"), Color("5b3a25"), 7, 9), 0.7, Vector3(0.7, 0.7, 0.7))
-	var metal := mat(Color("3b414c"), 0.45, 0.6)
+	var bench_wood := _textured(_wood(ROOM.bench_a, ROOM.bench_b, 5, 3), 0.62, Vector3(1.6, 1.6, 1.6))
+	var floor_wood := _textured(_wood(ROOM.floor_a, ROOM.floor_b, 7, 9), 0.75, Vector3(0.7, 0.7, 0.7))
+	var metal := mat(ROOM.legs, 0.45, 0.6)
 	span(r, Vector3(-0.78, -0.05, -0.34), Vector3(0.78, -0.012, 0.42), bench_wood)
-	span(r, Vector3(-0.78, -0.062, -0.34), Vector3(0.78, -0.05, 0.42), mat(Color("70421f"), 0.6))
+	span(r, Vector3(-0.78, -0.062, -0.34), Vector3(0.78, -0.05, 0.42), mat(ROOM.bench_edge, 0.6))
 	for x in [-0.73, 0.73]:
 		for z in [-0.29, 0.37]:
 			span(r, Vector3(x - 0.025, -0.86, z - 0.025), Vector3(x + 0.025, -0.06, z + 0.025), metal)
 	span(r, Vector3(-0.73, -0.55, -0.3), Vector3(0.73, -0.52, -0.27), metal)
 	# anti-static mat
-	span(r, Vector3(-0.36, -0.012, -0.2), Vector3(0.42, -0.0085, 0.3), mat(Color("1f516b"), 0.9))
-	span(r, Vector3(-0.34, -0.0086, -0.18), Vector3(0.4, -0.0083, 0.28), mat(Color("256181"), 0.9))
-	cyl(r, 0.008, 0.004, Vector3(0.38, -0.008, 0.26), "y", mat(Color("e0b13c"), 0.4, 0.8), 12)
+	span(r, Vector3(-0.36, -0.012, -0.2), Vector3(0.42, FEET_Y - 0.0003, 0.3), mat(ROOM.mat, 0.92))
+	span(r, Vector3(-0.34, -0.0089, -0.18), Vector3(0.4, FEET_Y - 0.0001, 0.28), mat(ROOM.mat_inner, 0.92))
+	cyl(r, 0.008, 0.004, Vector3(0.38, -0.008, 0.26), "y", mat(ROOM.mat_ring, 0.4, 0.8), 12)
 	# floor and walls
 	span(r, Vector3(-2.2, -0.9, -0.6), Vector3(2.2, -0.86, 1.8), floor_wood)
-	span(r, Vector3(-2.2, -0.9, -0.52), Vector3(2.2, 1.6, -0.47), mat(Color("b6a084"), 0.95))
-	span(r, Vector3(-2.2, -0.86, -0.47), Vector3(2.2, -0.76, -0.45), mat(Color("8a6b4c"), 0.7))
-	span(r, Vector3(-1.62, -0.9, -0.5), Vector3(-1.57, 1.6, 1.8), mat(Color("8fa096"), 0.95))
+	span(r, Vector3(-2.2, -0.9, -0.52), Vector3(2.2, 1.6, -0.47), mat(ROOM.wall, 0.96))
+	span(r, Vector3(-2.2, -0.86, -0.47), Vector3(2.2, -0.76, -0.45), mat(ROOM.skirting, 0.7))
+	span(r, Vector3(-1.62, -0.9, -0.5), Vector3(-1.57, 1.6, 1.8), mat(ROOM.wall_side, 0.96))
 	# pegboard with tools
 	var pegx := -0.02
-	span(r, Vector3(pegx - 0.5, 0.2, -0.47), Vector3(pegx + 0.5, 0.82, -0.452), mat(Color("a87a48"), 0.9))
+	span(r, Vector3(pegx - 0.5, 0.2, -0.47), Vector3(pegx + 0.5, 0.82, -0.452), mat(ROOM.board, 0.95))
 	for i in 17:
 		for j in 10:
-			box(r, Vector3(0.009, 0.009, 0.002), Vector3(pegx - 0.46 + i * 0.0575, 0.24 + j * 0.06, -0.4515), mat(Color("7b5a35"), 0.9))
-	var grips := [Color("e0342b"), Color("2f8cff"), Color("22b45e"), Color("f08c00"), Color("8b5cf6")]
+			box(r, Vector3(0.009, 0.009, 0.002), Vector3(pegx - 0.46 + i * 0.0575, 0.24 + j * 0.06, -0.4515), mat(ROOM.board_hole, 0.95))
+	var grips := [ROOM.tool_red, ROOM.tool_blue, ROOM.tool_green, ROOM.tool_amber, ROOM.tool_violet]
 	for i in 5:
 		var x := pegx - 0.42 + i * 0.07
 		cyl(r, 0.014, 0.085, Vector3(x, 0.72, -0.43), "y", mat(grips[i], 0.45), 10)
-		cyl(r, 0.0045, 0.13 - i * 0.012, Vector3(x, 0.615 + i * 0.006, -0.43), "y", mat(Color("c5ccd6"), 0.3, 0.9), 8)
+		cyl(r, 0.0045, 0.13 - i * 0.012, Vector3(x, 0.615 + i * 0.006, -0.43), "y", mat(ROOM.steel, 0.35, 0.8), 8)
 	for i in 2:
 		var x2 := pegx + 0.08 + i * 0.11
 		for side in [-1.0, 1.0]:
 			var h := box(r, Vector3(0.018, 0.14, 0.016), Vector3(x2 + side * 0.018, 0.62, -0.435), mat(grips[i * 2 + 1], 0.5))
 			h.rotation.z = side * 0.14
-			var j2 := box(r, Vector3(0.012, 0.085, 0.01), Vector3(x2 - side * 0.009, 0.73, -0.437), mat(Color("9aa3b0"), 0.3, 0.9))
+			var j2 := box(r, Vector3(0.012, 0.085, 0.01), Vector3(x2 - side * 0.009, 0.73, -0.437), mat(ROOM.steel, 0.35, 0.8))
 			j2.rotation.z = -side * 0.12
-	ring(r, 0.045, 0.062, Vector3(pegx + 0.37, 0.68, -0.43), "z", mat(Color("2b2f36"), 0.5))
-	ring(r, 0.03, 0.04, Vector3(pegx + 0.4, 0.645, -0.425), "z", mat(Color("2f8cff"), 0.5))
+	ring(r, 0.045, 0.062, Vector3(pegx + 0.37, 0.68, -0.43), "z", mat(ROOM.legs, 0.5))
+	ring(r, 0.03, 0.04, Vector3(pegx + 0.4, 0.645, -0.425), "z", mat(ROOM.tool_blue, 0.6))
 	# shelf with boxes and spare parts
-	span(r, Vector3(-0.56, 0.92, -0.47), Vector3(0.56, 0.945, -0.3), bench_wood)
-	var boxes := [[-0.46, 0.16, 0.13, "c58b4f"], [-0.27, 0.12, 0.17, "2f8cff"], [-0.1, 0.19, 0.11, "b7794a"], [0.16, 0.11, 0.2, "e0342b"], [0.36, 0.17, 0.12, "c9a06b"]]
+	span(r, Vector3(-0.56, 0.92, -0.47), Vector3(0.56, 0.945, -0.3), mat(ROOM.shelf, 0.8))
+	var boxes := [[-0.46, 0.16, 0.13, ROOM.box_a], [-0.27, 0.12, 0.17, ROOM.box_b], [-0.1, 0.19, 0.11, ROOM.box_c], [0.16, 0.11, 0.2, ROOM.box_d], [0.36, 0.17, 0.12, ROOM.box_e]]
 	for b in boxes:
-		span(r, Vector3(b[0] - b[1] * 0.5, 0.945, -0.45), Vector3(b[0] + b[1] * 0.5, 0.945 + b[2], -0.33), mat(Color(b[3]), 0.85))
-		span(r, Vector3(b[0] - b[1] * 0.3, 0.97, -0.3302), Vector3(b[0] + b[1] * 0.3, 0.945 + b[2] * 0.7, -0.329), mat(Color("f1ead8"), 0.8))
+		span(r, Vector3(b[0] - b[1] * 0.5, 0.945, -0.45), Vector3(b[0] + b[1] * 0.5, 0.945 + b[2], -0.33), mat(b[3], 0.9))
+		span(r, Vector3(b[0] - b[1] * 0.3, 0.97, -0.3302), Vector3(b[0] + b[1] * 0.3, 0.945 + b[2] * 0.7, -0.329), mat(ROOM.box_label, 0.85))
 	# window with an evening sky
-	span(r, Vector3(-1.32, 0.18, -0.475), Vector3(-0.68, 0.98, -0.455), mat(Color("efe7d6"), 0.7))
-	var sky := mat(Color("8fc7f2"), 0.2, 0.0, 0.65)
+	span(r, Vector3(-1.32, 0.18, -0.475), Vector3(-0.68, 0.98, -0.455), mat(ROOM.window_frame, 0.7))
+	var sky := mat(ROOM.window_sky, 0.2, 0.0, 0.35)
 	span(r, Vector3(-1.28, 0.22, -0.456), Vector3(-0.72, 0.94, -0.452), sky)
-	span(r, Vector3(-1.28, 0.22, -0.453), Vector3(-0.72, 0.4, -0.451), mat(Color("5a7d6a"), 0.8, 0.0, 0.2))
+	span(r, Vector3(-1.28, 0.22, -0.453), Vector3(-0.72, 0.4, -0.451), mat(ROOM.window_hills, 0.8, 0.0, 0.12))
 	for x in [-1.0, -0.99]:
-		span(r, Vector3(x, 0.2, -0.452), Vector3(x + 0.012, 0.96, -0.447), mat(Color("efe7d6"), 0.7))
-	span(r, Vector3(-1.3, 0.57, -0.452), Vector3(-0.7, 0.582, -0.447), mat(Color("efe7d6"), 0.7))
+		span(r, Vector3(x, 0.2, -0.452), Vector3(x + 0.012, 0.96, -0.447), mat(ROOM.window_frame, 0.7))
+	span(r, Vector3(-1.3, 0.57, -0.452), Vector3(-0.7, 0.582, -0.447), mat(ROOM.window_frame, 0.7))
 	# poster and clock
-	span(r, Vector3(0.66, 0.42, -0.47), Vector3(0.98, 0.84, -0.462), mat(Color("24325c"), 0.7))
-	text3d(r, "PC MASTER 2", Vector3(0.82, 0.77, -0.46), 0.042, Color("ffd23f"))
+	span(r, Vector3(0.66, 0.42, -0.47), Vector3(0.98, 0.84, -0.462), mat(ROOM.poster, 0.8))
+	text3d(r, "PC MASTER 2", Vector3(0.82, 0.77, -0.46), 0.042, ROOM.poster_text)
 	for k in 4:
 		span(r, Vector3(0.7, 0.66 - k * 0.055, -0.461), Vector3(0.7 + [0.22, 0.17, 0.25, 0.13][k], 0.685 - k * 0.055, -0.46), mat(grips[k], 0.6))
-	cyl(r, 0.085, 0.02, Vector3(1.22, 0.72, -0.455), "z", mat(Color("e8ecf4"), 0.5), 32)
+	cyl(r, 0.085, 0.02, Vector3(1.22, 0.72, -0.455), "z", mat(ROOM.clock_face, 0.6), 32)
 	ring(r, 0.082, 0.095, Vector3(1.22, 0.72, -0.444), "z", mat(Color("2b2f36"), 0.4, 0.4))
 	box(r, Vector3(0.008, 0.055, 0.004), Vector3(1.22, 0.745, -0.442), mat(Color("1d2742"), 0.5))
 	box(r, Vector3(0.042, 0.007, 0.004), Vector3(1.238, 0.72, -0.442), mat(Color("1d2742"), 0.5))
@@ -909,8 +970,8 @@ static func room() -> Dictionary:
 		for j in 4:
 			span(r, Vector3(-0.71 + i * 0.026, 0.006, 0.09 + j * 0.024), Vector3(-0.69 + i * 0.026, 0.01, 0.108 + j * 0.024), mat(Color("3a3f4a"), 0.6))
 	# desk lamp at the back right
-	cyl(r, 0.07, 0.018, Vector3(0.62, -0.003, -0.22), "y", mat(Color("e0a100"), 0.4, 0.4), 20)
-	tube(r, [Vector3(0.62, 0.0, -0.22), Vector3(0.66, 0.22, -0.24), Vector3(0.56, 0.44, -0.18), Vector3(0.45, 0.47, -0.1)], 0.008, mat(Color("c5ccd6"), 0.3, 0.9), 8)
+	cyl(r, 0.07, 0.018, Vector3(0.62, -0.003, -0.22), "y", mat(ROOM.lamp_body, 0.45, 0.4), 20)
+	tube(r, [Vector3(0.62, 0.0, -0.22), Vector3(0.66, 0.22, -0.24), Vector3(0.56, 0.44, -0.18), Vector3(0.45, 0.47, -0.1)], 0.008, mat(ROOM.steel, 0.35, 0.8), 8)
 	var head := node(r, "lamphead", Vector3(0.44, 0.455, -0.085))
 	head.rotation = Vector3(0.55, 0.0, -0.55)
 	var shade := CylinderMesh.new()
@@ -918,23 +979,23 @@ static func room() -> Dictionary:
 	shade.bottom_radius = 0.075
 	shade.height = 0.085
 	shade.cap_bottom = false
-	var sh := mesh(head, shade, Vector3.ZERO, mat(Color("e0a100"), 0.35, 0.4))
+	var sh := mesh(head, shade, Vector3.ZERO, mat(ROOM.lamp_body, 0.4, 0.4))
 	sh.material_override = sh.material_override.duplicate()
 	(sh.material_override as StandardMaterial3D).cull_mode = BaseMaterial3D.CULL_DISABLED
-	cyl(head, 0.03, 0.01, Vector3(0, -0.03, 0), "y", mat(Color("fff1c4"), 0.4, 0.0, 3.0), 16)
+	cyl(head, 0.03, 0.01, Vector3(0, -0.03, 0), "y", mat(ROOM.lamp_light, 0.4, 0.0, 1.6), 16)
 	var lamp := OmniLight3D.new()
 	lamp.position = Vector3(0.38, 0.4, -0.02)
-	lamp.light_color = Color("ffd9a0")
-	lamp.light_energy = 0.55
+	lamp.light_color = ROOM.lamp_light
+	lamp.light_energy = ROOM.lamp_energy
 	lamp.omni_range = 1.3
-	lamp.omni_attenuation = 1.4
+	lamp.omni_attenuation = 1.0
 	r.add_child(lamp)
 	# props on the bench: compressed air, screwdriver, screw tray, paste
-	cyl(r, 0.033, 0.19, Vector3(0.6, 0.084, 0.02), "y", mat(Color("d6dbe4"), 0.25, 0.8), 20)
-	cyl(r, 0.0335, 0.09, Vector3(0.6, 0.075, 0.02), "y", mat(Color("2f8cff"), 0.4), 20)
-	cyl(r, 0.012, 0.022, Vector3(0.6, 0.19, 0.02), "y", mat(Color("e0342b"), 0.4), 10)
-	cyl(r, 0.012, 0.09, Vector3(0.5, 0.0, 0.25), "x", mat(Color("e0342b"), 0.4), 10)
-	cyl(r, 0.004, 0.1, Vector3(0.405, 0.0, 0.25), "x", mat(Color("c5ccd6"), 0.3, 0.9), 8)
+	cyl(r, 0.033, 0.19, Vector3(0.6, 0.084, 0.02), "y", mat(ROOM.steel, 0.3, 0.7), 20)
+	cyl(r, 0.0335, 0.09, Vector3(0.6, 0.075, 0.02), "y", mat(ROOM.tool_blue, 0.45), 20)
+	cyl(r, 0.012, 0.022, Vector3(0.6, 0.19, 0.02), "y", mat(ROOM.tool_red, 0.45), 10)
+	cyl(r, 0.012, 0.09, Vector3(0.5, 0.0, 0.25), "x", mat(ROOM.tool_red, 0.45), 10)
+	cyl(r, 0.004, 0.1, Vector3(0.405, 0.0, 0.25), "x", mat(ROOM.steel, 0.3, 0.9), 8)
 	span(r, Vector3(0.48, -0.012, 0.1), Vector3(0.63, -0.002, 0.19), mat(Color("3b414c"), 0.5, 0.5))
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 5
@@ -943,9 +1004,15 @@ static func room() -> Dictionary:
 	cyl(r, 0.012, 0.11, Vector3(-0.44, 0.0, 0.29), "x", mat(Color("9aa3b0"), 0.35, 0.8), 12)
 	cyl(r, 0.009, 0.02, Vector3(-0.375, 0.0, 0.29), "x", mat(Color("1d2027"), 0.5), 10)
 	# a stool and a box under the bench
-	cyl(r, 0.16, 0.05, Vector3(-0.95, -0.4, 0.35), "y", mat(Color("6b4a8a"), 0.7), 24)
+	cyl(r, 0.16, 0.05, Vector3(-0.95, -0.4, 0.35), "y", mat(ROOM.stool, 0.7), 24)
 	cyl(r, 0.025, 0.46, Vector3(-0.95, -0.63, 0.35), "y", metal, 10)
-	span(r, Vector3(0.2, -0.86, -0.3), Vector3(0.62, -0.62, 0.02), mat(Color("b7794a"), 0.9))
+	span(r, Vector3(0.2, -0.86, -0.3), Vector3(0.62, -0.62, 0.02), mat(ROOM.crate, 0.9))
+	# soft contact shadows ground the things that stand on the bench
+	contact_shadow(r, Vector3(0.0, FEET_Y + 0.0002, 0.0), Vector2(0.62, 0.36), 0.75).name = "case_shadow"
+	contact_shadow(r, Vector3(0.6, -0.0118, 0.02), Vector2(0.12, 0.12), 0.6)
+	contact_shadow(r, Vector3(0.62, -0.0118, -0.22), Vector2(0.2, 0.2), 0.55)
+	contact_shadow(r, Vector3(-0.53, -0.0118, -0.2), Vector2(0.26, 0.24), 0.55)
+	contact_shadow(r, Vector3(-0.57, -0.0118, 0.135), Vector2(0.36, 0.16), 0.45)
 	return {"root": r, "screen": screen, "lamp": lamp}
 
 

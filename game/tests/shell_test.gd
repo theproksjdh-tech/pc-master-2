@@ -16,6 +16,7 @@ func run(main: Control) -> void:
 	if find("dlg0") != null:
 		await tap("dlg0")
 	await m.wait(0.8)
+	await m.shot("story")
 	await tap("story_next")
 	await tap("story_next")
 	await tap("story_next")
@@ -75,7 +76,7 @@ func repair_order() -> void:
 	await m.wait(0.5)
 	await tap("repair")
 	await m.wait(1.2)
-	var scope := top_overlay_child()
+	var scope := top_job()
 	check(scope != null and scope.has_method("_decide"), "scope opens")
 	await m.shot("scope")
 	if scope != null and scope.has_method("_decide"):
@@ -88,8 +89,7 @@ func repair_order() -> void:
 			await tap_node(b)
 	await m.wait(0.8)
 	await m.shot("rub_task")
-	await rub()
-	await m.wait(1.6)
+	await finish_job()
 	check(not m.overlay_busy(), "repair task closes")
 	await m.shot("repaired")
 	await tap("power")
@@ -128,7 +128,7 @@ func clean_order() -> void:
 	await m.wait(1.2)
 	if m.overlay_busy():
 		await m.shot("clean_task")
-		await finish_overlay()
+		await finish_job()
 	check(Game.pc_dirt(Game.bench()) <= 0.12, "dust removed")
 	await m.shot("cleaned")
 	var money: int = Game.money
@@ -152,7 +152,7 @@ func own_build() -> void:
 	await m.shot("picker_empty")
 	await tap("toshop")
 	await m.wait(0.6)
-	check(m.current_id == "phone", "shop opens from the picker")
+	check(m.current_id == "phone" and str(m.current_panel.get("shop_cat")) == "case", "shop opens on cases from the picker")
 	await m.shot("shop_cases")
 	var money: int = Game.money
 	await tap("product")
@@ -171,7 +171,7 @@ func own_build() -> void:
 	await m.wait(1.0)
 	if m.overlay_busy():
 		await m.shot("install_flow")
-		await finish_overlay()
+		await finish_job()
 	check((Game.bench().parts as Dictionary).has("case"), "case installed")
 	await m.shot("installed")
 	await tap("slot:case")
@@ -179,7 +179,7 @@ func own_build() -> void:
 	await tap("remove")
 	await m.wait(1.0)
 	if m.overlay_busy():
-		await finish_overlay()
+		await finish_job()
 	check(not (Game.bench().parts as Dictionary).has("case"), "case removed again")
 	await tap("back")
 	await m.wait(0.5)
@@ -208,6 +208,15 @@ func other_screens() -> void:
 	await tap("app:shop")
 	await m.wait(0.5)
 	await m.shot("shop_grid")
+	await tap("shopcat:gpu")
+	await m.wait(0.5)
+	await m.shot("shop_gpu")
+	await tap("chip:used")
+	await m.wait(0.5)
+	await m.shot("shop_gpu_used")
+	await tap("back")
+	await m.wait(0.5)
+	check(str(m.current_panel.get("shop_cat")) == "", "back from a category to the shop")
 	await tap("dock_phone")
 	await m.wait(0.5)
 	await tap("day")
@@ -242,14 +251,22 @@ func other_screens() -> void:
 
 
 ## A 3D flow or a short task: drive it to the end.
-func finish_overlay() -> void:
-	var o := top_overlay_child()
+func finish_job() -> void:
+	var o := top_job()
 	if o == null:
-		o = m.overlay.get_child(m.overlay.get_child_count() - 1) as Control
-	if o != null and o.has_method("_win"):
-		await rub()
+		return
+	if o.has_method("_wipe"):
+		await rub(o)
 		await m.wait(1.6)
-	elif o != null and o.has_method("_finish"):
+	elif o.has_meta("flow"):
+		# gestures on the 3D model: run the automatic steps (they commit the work) and finish
+		var steps: Array = o.get("_steps")
+		for i in range(int(o.get("_si")), steps.size()):
+			if steps[i].type == "do":
+				(steps[i].fn as Callable).call()
+		o.call("_finish")
+		await m.wait(1.8)
+	elif o.has_method("_finish"):
 		o.call("_finish")
 		await m.wait(1.6)
 	await m.wait(0.4)
@@ -341,33 +358,51 @@ func click(pos: Vector2) -> void:
 		await m.get_tree().process_frame
 
 
-func rub() -> void:
-	var pos := Vector2(360, 640)
+## Rubs over every grime spot of the shell's own close-up task.
+func rub(task: Control) -> void:
+	var pts: Array = []
+	for spot in task.get("_spots"):
+		pts.append(spot.p)
+	pts.sort_custom(func(a, b): return int(a.y / 40) < int(b.y / 40) if int(a.y / 40) != int(b.y / 40) else a.x < b.x)
 	var down := InputEventMouseButton.new()
 	down.button_index = MOUSE_BUTTON_LEFT
 	down.pressed = true
-	down.position = pos
-	down.global_position = pos
+	down.position = pts[0]
+	down.global_position = pts[0]
 	m.get_viewport().push_input(down)
-	for i in 60:
-		var p := pos + Vector2(sin(i * 0.9) * 170.0, cos(i * 1.3) * 120.0)
-		var e := InputEventMouseMotion.new()
-		e.button_mask = MOUSE_BUTTON_MASK_LEFT
-		e.position = p
-		e.global_position = p
-		m.get_viewport().push_input(e)
-		if i % 6 == 0:
-			await m.get_tree().process_frame
-		if i == 20:
-			await m.shot("rub_half")
+	var shot_done := false
+	for n in 4:
+		for i in pts.size():
+			if not is_instance_valid(task) or task.get("_done"):
+				break
+			var p: Vector2 = pts[i] if n % 2 == 0 else pts[pts.size() - 1 - i]
+			var e := InputEventMouseMotion.new()
+			e.button_mask = MOUSE_BUTTON_MASK_LEFT
+			e.position = p
+			e.global_position = p
+			m.get_viewport().push_input(e)
+			if i % 4 == 0:
+				await m.get_tree().process_frame
+			if not shot_done and float(task.get("progress")) > 0.35:
+				shot_done = true
+				await m.shot("rub_half")
+	var up := InputEventMouseButton.new()
+	up.button_index = MOUSE_BUTTON_LEFT
+	up.pressed = false
+	up.position = pts[0]
+	up.global_position = pts[0]
+	m.get_viewport().push_input(up)
 
 
-func top_overlay_child() -> Control:
+## The task or 3D flow on top.
+func top_job() -> Control:
 	var o: Control = m.overlay
 	for i in range(o.get_child_count() - 1, -1, -1):
-		var root := o.get_child(i)
-		if root.is_queued_for_deletion():
+		var root := o.get_child(i) as Control
+		if root == null or root.is_queued_for_deletion():
 			continue
+		if root.has_meta("flow"):
+			return root
 		for c in root.get_children():
 			if c is Control and not (c is ColorRect):
 				return c

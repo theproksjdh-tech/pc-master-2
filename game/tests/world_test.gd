@@ -2,7 +2,9 @@ extends RefCounted
 ## Plays the 3D workshop flows with synthesized touch input (through _gui_input) on the real Data/Game:
 ## two full builds, cables, cleaning, removal, a repaste, the mistake paths and a failed job.
 ## godot --path . --resolution 720x1280 --fixed-fps 60 -- --test=res://tests/world_test.gd --out=DIR
-## [--only=a,b]  runs only those sections (buildA, clean, remove, buildB, fail, repaste).
+## [--only=a,b]  runs only those sections (buildA, clean, remove, buildB, fail, repaste, hook).
+
+const Flow := preload("res://scripts/flow.gd")
 
 const SCREWS := [Vector3(-0.037, 0.037, 0.03), Vector3(0.037, -0.037, 0.03), Vector3(0.037, 0.037, 0.03), Vector3(-0.037, -0.037, 0.03)]
 
@@ -93,6 +95,11 @@ func settle() -> void:
 
 # ---------------------------------------------------------------- the player
 
+## Starts a job the way the shell does and returns it.
+func start(kind: String, pc: Dictionary, inst := {}, cat := "") -> Control:
+	main.start_flow(kind, pc, inst, cat)
+	return Flow.active(main)
+
 ## Plays one flow to its end; returns what done() said.
 func play(kind: String, pc: Dictionary, inst := {}, cat := "") -> Variant:
 	_made.clear()
@@ -101,7 +108,7 @@ func play(kind: String, pc: Dictionary, inst := {}, cat := "") -> Variant:
 		label = kind + "_" + str(Data.parts[inst.id].cat)
 	_name = label
 	print("== ", label, " ", inst.get("id", ""))
-	var flow: Control = main.start_flow(kind, pc, inst, cat) if main.get("flow") == null else main.flow.start(kind, pc, inst, cat)
+	var flow: Control = start(kind, pc, inst, cat)
 	check(flow != null, "flow started")
 	if flow == null:
 		return null
@@ -656,7 +663,7 @@ func section_fail() -> void:
 	_quiet = false
 	var i := inst("MSI PRO B760-P WIFI DDR4")
 	var cond: int = i.c
-	var flow: Control = main.flow.start("install", pc, i)
+	var flow: Control = start("install", pc, i)
 	var result := [null]
 	flow.done.connect(func(ok): result[0] = ok)
 	await frames(6)
@@ -691,6 +698,47 @@ func section_repaste() -> void:
 	_quiet = false
 
 
+## Finishes the running job through the overlay, like shell_test.finish_overlay does.
+func finish_like_shell(kind: String, pc: Dictionary, inst := {}, cat := "") -> bool:
+	main.start_flow(kind, pc, inst, cat)
+	await frames(8)
+	var o: Control = null
+	for root in main.overlay.get_children():
+		if root.is_queued_for_deletion():
+			continue
+		for c in root.get_children():
+			if c is Control and not (c is ColorRect):
+				o = c
+	check(o != null and o.has_method("_finish"), "overlay child is the job")
+	if o == null:
+		return false
+	var result := [null]
+	o.done.connect(func(ok): result[0] = ok)
+	o.call("_finish")
+	await frames(100)
+	check(Flow.active(main) == null, "job closed")
+	return result[0] == true
+
+
+func section_hook() -> void:
+	_name = "hook"
+	var pc := new_pc()
+	var c := inst("NZXT H5 Flow")
+	check(await finish_like_shell("install", pc, c), "install done")
+	check(pc.parts.has("case"), "case installed")
+	for id in ["MSI PRO B760-P WIFI DDR4", "NVIDIA GeForce RTX 3070"]:
+		var i := inst(id, 0.7)
+		Game.install(pc, i, {})
+	pc.flags.case.panel = true
+	pc.parts.case.d = 0.7
+	main.refresh_world()
+	check(await finish_like_shell("clean", pc), "clean done")
+	check(Game.pc_dirt(pc) <= 0.12, "dust removed %.2f" % Game.pc_dirt(pc))
+	check(pc.flags.case.panel == true, "panel closed again")
+	check(await finish_like_shell("remove", pc, {}, "gpu"), "remove done")
+	check(not pc.parts.has("gpu"), "gpu removed")
+
+
 func run(m) -> void:
 	main = m
 	await main.get_tree().process_frame
@@ -723,6 +771,8 @@ func run(m) -> void:
 		await section_buildB(new_pc())
 	if want.call("fail"):
 		await section_fail()
+	if want.call("hook"):
+		await section_hook()
 	if want.call("repaste"):
 		await section_repaste()
 	print("RESULT: %d failures" % fails.size())

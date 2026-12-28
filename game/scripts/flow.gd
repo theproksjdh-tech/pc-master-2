@@ -3,12 +3,11 @@ extends Control
 ## zone), swipe (levers, latches, plate, film), twist (thumbscrews), drag (parts, to their seat or to the
 ## storage box), plug (pick the right connector, push until it clicks) and the front panel header.
 ##
-## The shell keeps one instance of this script (main sets `main` on it) and main.start_flow calls its
-## start(kind, pc, inst, cat). That instance stays invisible; every job runs in a new instance.
+## main.start_flow calls the static start(main, kind, pc, inst, cat); every job is a new instance.
 ##   "install" with inst  installs that part; "install"/"remove" with cat and no inst removes it
 ##   "cables"             connects what is missing, the front panel, tidies, closes the side panel
 ##   "clean"              clean3d.gd     "repaste"  cpu3d.gd service     "os"  minigames/desktop.gd
-## start() returns the running Control (added to main.overlay); it emits done(ok) once and frees itself.
+## Tests: active(main) gives the running job, test_complete() (or _finish()) completes it.
 ## A part is committed (Game.install / uninstall) when its mounting steps are done; cables that follow set
 ## the flags live, so cancelling after that keeps the part with cables unplugged. Flags meaning "done right":
 ## case.panel = closed, mb.screws, cpu.ok, cool.{film (removed), fan, order, paste}, ram.dual,
@@ -24,7 +23,7 @@ const SOCKET := Geo.SOCKET
 var main: Node
 var world: Node3D
 var pc: Dictionary = {}
-var kind := ""          # "" = the instance the shell keeps to start jobs
+var kind := ""
 var inst: Dictionary = {}
 var cat := ""
 
@@ -57,20 +56,15 @@ var _bottom: PanelContainer
 var _buttons: HBoxContainer
 
 
-## Entry point for main.start_flow (and tests): runs the job in a new instance.
-func start(flow_kind: String, target: Dictionary, part := {}, part_cat := "") -> Control:
-	return open(main, flow_kind, target, part, part_cat)
-
-
-static func open(main_node: Node, flow_kind: String, target: Dictionary, part := {}, part_cat := "") -> Control:
+## Entry point, called by main.start_flow: runs the job in main.overlay and returns it. It emits done(ok)
+## once and frees itself. While a job runs, a second start returns that job. "os" returns null without a
+## desktop minigame, so the shell shows its own dialog.
+static func start(main_node: Node, flow_kind: String, target: Dictionary, part := {}, part_cat := "") -> Control:
 	if main_node == null or main_node.get("world") == null or target.is_empty():
 		return null
-	var host: Node = main_node.get("overlay")
-	if host == null:
-		host = main_node
-	for child in host.get_children():
-		if child.has_meta("flow") and not child.is_queued_for_deletion():
-			return child      # one job at a time
+	var running := active(main_node)
+	if running != null:
+		return running
 	var k := flow_kind
 	var c := part_cat
 	var p: Dictionary = part
@@ -79,8 +73,7 @@ static func open(main_node: Node, flow_kind: String, target: Dictionary, part :=
 	elif k == "install" and c != "":
 		k = "remove"
 	if k == "os":
-		_open_os(main_node, target)
-		return null
+		return _open_os(main_node, target)
 	var f: Control = load("res://scripts/clean3d.gd").new() if k == "clean" else load("res://scripts/flow.gd").new()
 	f.set("main", main_node)
 	f.set("world", main_node.get("world"))
@@ -88,33 +81,62 @@ static func open(main_node: Node, flow_kind: String, target: Dictionary, part :=
 	f.set("kind", k)
 	f.set("inst", p)
 	f.set("cat", c)
-	f.set_meta("flow", true)
-	f.done.connect(func(_ok): f.queue_free(), CONNECT_DEFERRED)
-	host.add_child(f)
+	# wrapped like main.push_overlay wraps its overlays, so the same helpers find the job
+	var root := Control.new()
+	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.set_meta("flow", true)
+	var host: Node = main_node.get("overlay")
+	(host if host != null else main_node).add_child(root)
+	f.done.connect(func(_ok): root.queue_free(), CONNECT_DEFERRED)
+	root.add_child(f)
 	return f
 
 
-## The operating system desktop when the game has one, else the shell's own short version.
-static func _open_os(main_node: Node, target: Dictionary) -> void:
-	var path := "res://scripts/minigames/desktop.gd"
-	if ResourceLoader.exists(path) and main_node.has_method("run_minigame"):
-		main_node.call("run_minigame", load(path), func(g):
-			if "pc" in g:
-				g.set("pc", target), func(_r): pass)
+## The running job, or null (for the shell and its tests).
+static func active(main_node: Node) -> Control:
+	var host: Node = main_node.get("overlay") if main_node != null else null
+	if host == null:
+		return null
+	for child in host.get_children():
+		if child.has_meta("flow") and not child.is_queued_for_deletion() and child.get_child_count() > 0:
+			return child.get_child(0) as Control
+	return null
+
+
+## Test hook: finishes the running job the way a flawless player would (result committed, done(true) about a
+## second later). Not used by the game.
+func test_complete() -> void:
+	if _finished:
 		return
-	var keep = main_node.get("flow")
-	if keep != null and main_node.has_method("start_flow"):
-		main_node.set("flow", null)
-		main_node.call("start_flow", "os", target)
-		main_node.set("flow", keep)
+	if kind == "install":
+		_flags = BasePanel.done_flags(cat)
+	elif kind == "cables":
+		Game.connect_cables(pc, 1.0)
+		Game.set_sys(pc, "front", true)
+		_set_flag("case", "panel", true)
+	elif kind == "repaste":
+		Game.set_paste(pc, 0.9)
+	_finish()
+	if kind == "install" and cat == "psu":
+		_set_flag("gpu", "power", true)
+		_set_flag("sto", "cable", true)
+
+
+## The operating system desktop when the game has one (a minigame with done), else null.
+static func _open_os(main_node: Node, target: Dictionary) -> Control:
+	var path := "res://scripts/minigames/desktop.gd"
+	if not ResourceLoader.exists(path) or not main_node.has_method("run_minigame"):
+		return null
+	var got := {"g": null}
+	main_node.call("run_minigame", load(path), func(g):
+		got["g"] = g
+		if "pc" in g:
+			g.set("pc", target), func(_r): pass)
+	return got["g"]
 
 
 func _ready() -> void:
-	if kind == "":
-		visible = false
-		mouse_filter = Control.MOUSE_FILTER_IGNORE
-		set_process(false)
-		return
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	_rng.seed = hash([int(inst.get("u", 0)), int(pc.get("uid", 0)), Time.get_ticks_msec()])
@@ -144,15 +166,13 @@ func _ready() -> void:
 
 
 func _exit_tree() -> void:
-	if kind == "":
-		return
 	_clear_temps()
 	if "paused" in Game:
 		Game.paused = maxi(0, Game.paused - 1)
 	if world and is_instance_valid(world):
 		world.hide_ghost()
 		world.hold = false
-		world.refresh_pc(pc)
+		world.rebuild(pc)
 	for c in _hidden:
 		if is_instance_valid(c):
 			c.visible = true
@@ -483,7 +503,7 @@ func _press(p: Vector2) -> bool:
 				_s.ang = (p - _sp(_s.targets[_grab].p)).angle()
 			return _grab >= 0
 		"swipe":
-			if p.distance_to(_sp(_s.p)) < 110.0:
+			if p.distance_to(_reach(_sp(_s.p))) < 110.0:
 				_grab = 0
 				return true
 		"drag":
@@ -637,7 +657,14 @@ func _place_obj(offset: Vector3) -> void:
 
 
 func _obj_screen() -> Vector2:
-	return _sp((_s.anchor as Vector3) + (_s.get("offset", Vector3.ZERO) as Vector3))
+	return _reach(_sp((_s.anchor as Vector3) + (_s.get("offset", Vector3.ZERO) as Vector3)))
+
+
+## Keeps a grab point inside the screen and above the bottom bar, so no step can be a dead end.
+func _reach(p: Vector2) -> Vector2:
+	if size.x < 200.0 or size.y < 400.0:
+		return p
+	return p.clamp(Vector2(60, 200), size - Vector2(60, 170))
 
 
 func _drop_screen() -> Vector2:
@@ -757,6 +784,8 @@ func _commit() -> void:
 			_bend_pins()
 	elif kind == "remove":
 		Game.uninstall(pc, cat)
+	elif kind == "clean":
+		Game.finish_clean(pc)
 	_clear_temps()
 	_sync_world()
 
@@ -847,7 +876,10 @@ func _bit(name: String, at: Vector3, build: Callable) -> Node3D:
 
 
 func _part(id: String, c: String) -> Node3D:
-	return _temp(world.make_part(id, c, pc))
+	var n := _temp(world.make_part(id, c, pc))
+	var it: Dictionary = inst if not inst.is_empty() else (pc.get("parts", {}) as Dictionary).get(c, {})
+	world.style_part(n, c, id, it)
+	return n
 
 
 func _hide_part(c: String) -> void:
@@ -1005,19 +1037,20 @@ func _unplug_step(at: Vector3, pull: Vector3, cam: Array, text: String, off: Cal
 
 # --- case
 
+## The two thumb screws at the rear corners of the side panel.
 func _case_thumbs(out: bool) -> Dictionary:
-	var pts := [Vector3(0.232, 0.13, 0.11), Vector3(0.232, 0.35, 0.11)]
+	var pts := [Vector3(0.2015, 0.047, 0.113), Vector3(0.2015, 0.44, 0.113)]
 	var nodes: Array = []
 	var s := {"type": "twist", "text": "FL_CASE_THUMBS" if out else "FL_CASE_THUMBS_IN", "turns": 1.0,
-		"cam": _cam(Vector3(0.2, 0.24, 0.1), 0.75, 0.95, 0.12), "targets": [{"p": pts[0]}, {"p": pts[1]}], "ang": 0.0}
+		"cam": _cam(Vector3(0.15, 0.245, 0.11), 0.86, 0.2, 0.08), "targets": [{"p": pts[0]}, {"p": pts[1]}], "ang": 0.0}
 	s["enter"] = func():
 		var c: Node3D = world.part_nodes.get("case")
 		if c:
-			var panel: Node3D = c.get_node_or_null("panel")
+			var panel: Node3D = c.find_child("PANEL", true, false)
 			if panel:
 				panel.visible = out
 		for p in pts:
-			var n := _screw_node(p, Vector3.RIGHT, 0.011)
+			var n := _screw_node(p, Vector3.BACK, 0.009)
 			_turn_screw(n, 0.0, out)
 			nodes.append(n)
 	s["anim"] = func(i: int, v: float): _turn_screw(nodes[i], v, out)
@@ -1032,18 +1065,20 @@ func _panel_slide(out: bool) -> Dictionary:
 	var holder := {"n": null}
 	var make := func():
 		var id: String = inst.id if kind == "install" and cat == "case" else pc.parts.case.id
-		var p: Dictionary = Data.parts[id]
-		var n := _empty(Vector3(0, 0, 0.113))
-		Geo.side_panel(n, Geo._color_of(p, Color("262a33")), bool(p.get("glass", true)))
+		var n := _empty(Vector3(0, 0, 0.11))     # hinge of the slide-off animation
+		var pane: Node3D = world.panel_pane(id)
+		pane.position = Vector3(0, 0, -0.11)
+		n.add_child(pane)
 		holder.n = n
 		var c: Node3D = world.part_nodes.get("case")
-		if c and c.get_node_or_null("panel"):
-			c.get_node("panel").visible = false
+		var own: Node3D = c.find_child("PANEL", true, false) if c else null
+		if own:
+			own.visible = false
 	var anim := func(v: float):
 		if holder.n == null:
 			return
 		var k := v if out else 1.0 - v
-		(holder.n as Node3D).position = Vector3(k * 0.3, 0, 0.113 + k * 0.03)
+		(holder.n as Node3D).position = Vector3(k * 0.3, 0, 0.11 + k * 0.03)
 		(holder.n as Node3D).rotation.y = -k * 0.25
 	var s := _swipe_step(Vector3(0.0 if out else 0.16, 0.24, 0.12), Vector3(0.2 if out else -0.04, 0.24, 0.12),
 		_cam(Vector3(0.05, 0.24, 0.0), 1.2, 0.3, 0.16), "FL_CASE_PANEL" if out else "FL_CASE_CLOSE", anim, {"len": 190.0})
@@ -1061,7 +1096,7 @@ func _install_case() -> Array:
 	var id: String = inst.id
 	var obj := func() -> Node3D:
 		var n := _part(id, "case")
-		var panel: Node3D = n.get_node_or_null("panel")
+		var panel: Node3D = n.find_child("PANEL", true, false)
 		if panel:
 			panel.visible = true
 		return n
@@ -1165,7 +1200,7 @@ func _lever_step(open: bool, text: String) -> Dictionary:
 	var lever := {"n": null}
 	var tip := Geo.LEVER_PIVOT + Vector3(0.006, 0.048, 0.004)
 	var opened := Geo.LEVER_PIVOT + Vector3(0.006, -0.016, 0.048)
-	var s := _swipe_step(tip if open else opened, opened if open else tip, _cam(SOCKET + Vector3(0.01, 0, 0), 0.19, 0.35, 0.32), text,
+	var s := _swipe_step(tip if open else opened, opened if open else tip, _cam(SOCKET + Vector3(0.01, -0.02, 0), 0.19, 0.35, 0.32), text,
 		func(v: float):
 			if lever.n:
 				(lever.n as Node3D).rotation.x = (v if open else 1.0 - v) * 1.9)
@@ -1313,8 +1348,7 @@ func _remove_cool() -> Array:
 # --- memory
 
 func _stick(id: String, x: float) -> Node3D:
-	var n := _empty()
-	Geo.ram_stick(n, Data.parts[id], x)
+	var n := _temp(world.ram_stick(id, x))
 	for l in n.find_children("*", "Label3D", true, false):
 		l.visible = false
 	return n
@@ -1570,7 +1604,7 @@ func _install_sto() -> Array:
 		var insert := _drag_step(func() -> Node3D:
 			world.show_ghost(id, "sto", pc)
 			drive.n = _part(id, "sto")
-			return drive.n, Geo.M2, Vector3(-0.07, 0.01, 0.03), _cam(Geo.M2 + Vector3(0.01, 0, 0), 0.22, -0.2, 0.3), "FL_M2_INSERT")
+			return drive.n, Geo.M2, Vector3(-0.036, 0.012, 0.025), _cam(Geo.M2 + Vector3(0.01, 0, 0), 0.22, -0.2, 0.3), "FL_M2_INSERT")
 		insert["on_drop"] = func():
 			world.hide_ghost()
 			tilt.call(0.42, 0.0)
@@ -1651,6 +1685,13 @@ func _remove_sto() -> Array:
 
 # --- power supply
 
+## A temporary power supply with its fan down (right) or up.
+func _psu_model(id: String, down: bool) -> Node3D:
+	var n := _temp(world.make_part(id, "psu", {"flags": {"psu": {"fan_down": down}}}))
+	world.style_part(n, "psu", id, inst, {"fan_down": down})
+	return n
+
+
 func _psu_screws() -> Array:
 	var out: Array = []
 	for o in [Vector2(-1, -1), Vector2(1, 1), Vector2(1, -1), Vector2(-1, 1)]:
@@ -1666,8 +1707,7 @@ func _install_psu() -> Array:
 	var show := func(down: bool):
 		if view.n and is_instance_valid(view.n):
 			(view.n as Node3D).queue_free()
-		var n: Node3D = world.make_part(id, "psu", {"flags": {"psu": {"fan_down": down}}})
-		n = _temp(n)
+		var n: Node3D = _psu_model(id, down)
 		n.position = Vector3(-0.1, 0.12, 0.16)
 		view.n = n
 	var orient := {"type": "choose", "text": "FL_PSU_FAN", "cam": _cam(centre + Vector3(-0.1, 0.12, 0.16), 0.48, 0.3, -0.15),
@@ -1681,7 +1721,7 @@ func _install_psu() -> Array:
 		if view.n and is_instance_valid(view.n):
 			(view.n as Node3D).visible = false
 		world.show_ghost(id, "psu", {"flags": {"psu": {"fan_down": _flags.fan_down}}})
-		return _temp(world.make_part(id, "psu", {"flags": {"psu": {"fan_down": _flags.fan_down}}}))
+		return _psu_model(id, _flags.fan_down)
 	steps.append(_drag_step(carry, centre, Vector3(-0.1, 0.12, 0.16), _cam(Vector3(0.05, 0.11, 0.02), 0.7, 0.35, 0.32), "FL_PSU_PUT",
 		{"on_drop": func(): world.hide_ghost()}))
 	steps.append(_screws_step(_psu_screws(), Vector3.RIGHT, false, _cam(Vector3(0.22, 0.057, 0.0), 0.36, 1.3, 0.1), "FL_PSU_SCREWS", {"rate": 1.4}))
@@ -1781,7 +1821,7 @@ func _tidy_steps() -> Array:
 	tie["on_hit"] = func(i: int):
 		var n := _empty()
 		var at: Vector3 = ties[i].p
-		Geo.ring(n, 0.006, 0.009, at, "x", Geo.mat(Color("22b45e") if has_ties else Color("e9edf5"), 0.5))
+		Geo.ring(n, 0.006, 0.009, at, "x", Geo.mat(UI.GREEN if has_ties else UI.TEXT, 0.5, 0.0, 0.6))
 		Sfx.play_pitch("click", 1.6)
 	tie["leave"] = func():
 		if Game.has_method("set_sys"):
@@ -1916,11 +1956,12 @@ func _draw() -> void:
 				var p := _sp(tg.p)
 				if tg.get("done", false):
 					draw_circle(p, 13, Color(UI.GREEN, 0.95))
-					draw_polyline(PackedVector2Array([p + Vector2(-7, 0), p + Vector2(-2, 6), p + Vector2(8, -6)]), Color.WHITE, 3)
+					draw_polyline(PackedVector2Array([p + Vector2(-7, 0), p + Vector2(-2, 6), p + Vector2(8, -6)]), UI.ink(UI.GREEN), 3)
 					continue
 				if _s.has("board") or tg.has("label") and _s.text != "FL_COOL_FAN":
-					draw_circle(p, 20, Color(1, 1, 1, 0.22))
-					draw_arc(p, 20, 0, TAU, 28, Color(1, 1, 1, 0.9), 3)
+					draw_circle(p, 20, Color(UI.GREEN, 0.14))
+					draw_arc(p, 20, 0, TAU, 28, Color(UI.DARK, 0.75), 7)
+					draw_arc(p, 20, 0, TAU, 28, UI.GREEN, 3)
 				else:
 					_ring(p, 34.0 + pulse * 6.0)
 				if tg.has("label"):
@@ -1931,14 +1972,14 @@ func _draw() -> void:
 				var p := _sp(tg.p)
 				if tg.get("done", false):
 					draw_circle(p, 13, Color(UI.GREEN, 0.95))
-					draw_polyline(PackedVector2Array([p + Vector2(-7, 0), p + Vector2(-2, 6), p + Vector2(8, -6)]), Color.WHITE, 3)
+					draw_polyline(PackedVector2Array([p + Vector2(-7, 0), p + Vector2(-2, 6), p + Vector2(8, -6)]), UI.ink(UI.GREEN), 3)
 					continue
 				_ring(p, 36.0 + (pulse * 5.0 if _grab != k else 0.0))
 				var v: float = tg.get("v", 0.0)
 				if v > 0.0:
 					draw_arc(p, 46, -PI / 2, -PI / 2 + TAU * minf(1.0, v), 40, UI.WARN, 7)
 				if _s.get("cross", false):
-					_text(p + Vector2(38, -30), str(k + 1), 24, UI.GOLD)
+					_text(p + Vector2(38, -30), str(k + 1), 24, UI.GREEN)
 				if _s.get("torque", false) and (_grab == k or v > 0.0):
 					_draw_torque(p, v)
 		"twist":
@@ -1949,9 +1990,10 @@ func _draw() -> void:
 					draw_circle(p, 13, Color(UI.GREEN, 0.95))
 					continue
 				var v: float = tg.get("v", 0.0)
-				draw_arc(p, 58, -PI * 0.5 + _t * 2.0, PI * 1.0 + _t * 2.0, 40, Color(UI.GOLD, 0.9), 6)
+				draw_arc(p, 58, -PI * 0.5 + _t * 2.0, PI * 1.0 + _t * 2.0, 40, Color(UI.DARK, 0.7), 10)
+				draw_arc(p, 58, -PI * 0.5 + _t * 2.0, PI * 1.0 + _t * 2.0, 40, UI.GREEN, 6)
 				var e := p + Vector2(cos(PI + _t * 2.0), sin(PI + _t * 2.0)) * 58
-				_head(e, Vector2(-sin(PI + _t * 2.0), cos(PI + _t * 2.0)), UI.GOLD)
+				_head(e, Vector2(-sin(PI + _t * 2.0), cos(PI + _t * 2.0)), UI.GREEN)
 				draw_arc(p, 72, -PI / 2, -PI / 2 + TAU * v, 40, UI.GREEN, 7)
 		"swipe":
 			var a := _sp(_s.p)
@@ -1960,7 +2002,7 @@ func _draw() -> void:
 			var end := a + dir * float(_s.get("len", 130.0))
 			var v: float = _s.v
 			_ring(a + dir * float(_s.get("len", 130.0)) * v, 34.0 + pulse * 6.0)
-			_arrow(a + dir * 44, end + dir * (8 + pulse * 10), Color(UI.GOLD, 0.95))
+			_arrow(a + dir * 44, end + dir * (8 + pulse * 10), UI.GREEN)
 			if v > 0.0:
 				draw_line(a, a + dir * float(_s.get("len", 130.0)) * v, UI.GREEN, 9)
 		"drag":
@@ -1969,12 +2011,16 @@ func _draw() -> void:
 			if _s.get("to_box", false):
 				_draw_box(goal, at.distance_to(goal) < 140.0)
 			else:
-				_ring(goal, 62.0 + pulse * 8.0, UI.GREEN if at.distance_to(goal) < 95.0 else UI.GOLD)
+				if at.distance_to(goal) < 95.0:
+					draw_circle(goal, 70.0, Color(UI.GREEN, 0.28))
+					_ring(goal, 70.0)
+				else:
+					_ring(goal, 62.0 + pulse * 8.0)
 			if at.distance_to(goal) > 120.0:
 				var d := (goal - at).normalized()
-				_arrow(at + d * 62, at + d * minf(150.0, at.distance_to(goal) - 70.0), Color(UI.GOLD, 0.85))
+				_arrow(at + d * 62, at + d * minf(150.0, at.distance_to(goal) - 70.0), UI.GREEN)
 			if not _down:
-				draw_arc(at, 50 + pulse * 6, 0, TAU, 40, Color(1, 1, 1, 0.8), 4)
+				draw_arc(at, 50 + pulse * 6, 0, TAU, 40, Color(UI.TEXT, 0.85), 4)
 			if _s.has("rot"):
 				_draw_orientation(at)
 		"plug":
@@ -1983,8 +2029,10 @@ func _draw() -> void:
 			_draw_front()
 
 
-func _ring(p: Vector2, r: float, col := UI.GOLD) -> void:
-	draw_circle(p, r, Color(col, 0.16))
+## The pulsing target ring (lime, with a dark under-stroke so it also reads on white parts).
+func _ring(p: Vector2, r: float, col := UI.GREEN) -> void:
+	draw_circle(p, r, Color(col, 0.14))
+	draw_arc(p, r, 0, TAU, 40, Color(UI.DARK, 0.7), 9)
 	draw_arc(p, r, 0, TAU, 40, col, 5)
 
 
@@ -1996,46 +2044,49 @@ func _head(tip: Vector2, dir: Vector2, col: Color) -> void:
 func _arrow(a: Vector2, b: Vector2, col: Color) -> void:
 	if a.distance_to(b) < 8.0:
 		return
-	draw_line(a, b, col, 8)
-	_head(b, (b - a).normalized(), col)
+	var dir := (b - a).normalized()
+	draw_line(a, b, Color(UI.DARK, 0.55 * col.a), 13)
+	draw_line(a, b, col, 7)
+	_head(b, dir, col)
 
 
-func _text(at: Vector2, text: String, sz: int, col := Color.WHITE) -> void:
+func _text(at: Vector2, text: String, sz: int, col := UI.TEXT) -> void:
 	var w := UI.font_bold.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, sz).x
 	var p := at + Vector2(-w * 0.5, sz * 0.35)
-	draw_rect(Rect2(p + Vector2(-8, -sz), Vector2(w + 16, sz + 10)), Color(0.05, 0.08, 0.16, 0.72))
+	p.x = clampf(p.x, 12.0, maxf(12.0, size.x - w - 12.0))
+	draw_rect(Rect2(p + Vector2(-8, -sz), Vector2(w + 16, sz + 10)), Color(UI.DARK, 0.82))
 	draw_string(UI.font_bold, p, text, HORIZONTAL_ALIGNMENT_LEFT, -1, sz, col)
 
 
 func _draw_torque(p: Vector2, v: float) -> void:
 	var side := -1.0 if p.x > size.x * 0.5 else 1.0
 	var r := Rect2(p + Vector2(side * 78 - 14, -170), Vector2(28, 180))
-	draw_rect(r.grow(4), Color(0.05, 0.08, 0.16, 0.8))
+	r.position.y = clampf(r.position.y, 270.0, maxf(270.0, size.y - 430.0))   # clear of header and buttons
+	draw_rect(r.grow(4), Color(UI.DARK, 0.85))
 	draw_rect(Rect2(r.position.x, r.end.y - r.size.y * 1.0, r.size.x, r.size.y * 0.08), UI.DANGER)
 	draw_rect(Rect2(r.position.x, r.end.y - r.size.y * 0.92, r.size.x, r.size.y * 0.22), Color(UI.GREEN, 0.7))
 	var h := r.size.y * clampf(v, 0.0, 1.0)
-	draw_rect(Rect2(r.position.x + 6, r.end.y - h, r.size.x - 12, h), Color.WHITE if v < 0.7 else (UI.GREEN if v < 0.92 else UI.DANGER))
+	draw_rect(Rect2(r.position.x + 6, r.end.y - h, r.size.x - 12, h), UI.TEXT if v < 0.7 else (UI.GREEN if v < 0.92 else UI.DANGER))
 
 
 ## Where the storage box is: parts taken out go there.
 func _draw_box(at: Vector2, over: bool) -> void:
 	var r := Rect2(at - Vector2(110, 50), Vector2(220, 100))
-	var col := UI.GREEN if over else Color("e0a100")
-	draw_rect(r, Color(col, 0.28))
-	draw_rect(r, col, false, 5)
-	draw_texture_rect(Icons.tex("package-open", 96), Rect2(at - Vector2(28, 38), Vector2(56, 56)), false, Color.WHITE)
+	draw_rect(r, Color(UI.GREEN, 0.3) if over else Color(UI.CARD, 0.9))
+	draw_rect(r, UI.GREEN, false, 6 if over else 4)
+	draw_texture_rect(Icons.tex("package-open", 96), Rect2(at - Vector2(28, 38), Vector2(56, 56)), false, UI.TEXT)
 	_text(at + Vector2(0, 34), tr("FL_BOX"), 18)
 
 
 func _draw_orientation(at: Vector2) -> void:
 	var ok := int(_s.rot) == 0
-	_text(at + Vector2(0, -92), tr("FL_KEY_OK" if ok else "FL_KEY_NO"), 19, UI.GREEN if ok else Color("ffb020"))
+	_text(at + Vector2(0, -92), tr("FL_KEY_OK" if ok else "FL_KEY_NO"), 19, UI.GREEN if ok else UI.WARN)
 
 
 ## Little board diagram: where this motherboard has its holes.
 func _draw_board_map(matx: bool) -> void:
 	var r := Rect2(Vector2(size.x - 172, 262), Vector2(150, 118 if matx else 180))
-	draw_rect(r.grow(8), Color(0.05, 0.08, 0.16, 0.85))
+	draw_rect(r.grow(8), Color(UI.DARK, 0.9))
 	draw_rect(r, Color("14402c"))
 	for fx in [0.1, 0.9]:
 		for fy in [0.08, 0.5, 0.92]:
@@ -2057,25 +2108,24 @@ func _draw_plug_step(pulse: float) -> void:
 		_draw_connector(at, _s.kind, 0.62)
 		if _s.kind == "12v":
 			var g := Rect2(at + Vector2(-90, 80), Vector2(180, 16))
-			draw_rect(g.grow(3), Color(0.05, 0.08, 0.16, 0.8))
+			draw_rect(g.grow(3), Color(UI.DARK, 0.85))
 			draw_rect(Rect2(g.position + Vector2(g.size.x * 0.92, 0), Vector2(g.size.x * 0.08, g.size.y)), Color(UI.GREEN, 0.8))
-			draw_rect(Rect2(g.position, Vector2(g.size.x * float(_s.push), g.size.y)), Color.WHITE)
+			draw_rect(Rect2(g.position, Vector2(g.size.x * float(_s.push), g.size.y)), UI.TEXT)
 		return
 	_ring(at, 44.0 + pulse * 8.0)
-	_text(at + Vector2(0, -70), _plug_name(_s.kind), 20, UI.GOLD)
+	_text(at + Vector2(0, -70), _plug_name(_s.kind), 20, UI.GREEN)
 	for k in _s.tray.size():
 		var r := _tray_rect(k)
-		draw_rect(r, Color(1, 1, 1, 0.94))
-		draw_rect(r, UI.LINE.darkened(0.2), false, 3)
+		draw_style_box(UI.box(UI.ACCENT, 18, 0, UI.GREEN, 4 if _grab == k and _down else 0), r)
 		if _grab == k and _down:
 			continue
 		_draw_connector(r.get_center() + Vector2(0, -12), _s.tray[k], 1.0)
 		var name := _plug_name(_s.tray[k])
 		var w := UI.font_bold.get_string_size(name, HORIZONTAL_ALIGNMENT_LEFT, -1, 19).x
-		draw_string(UI.font_bold, Vector2(r.get_center().x - w * 0.5, r.end.y - 12), name, HORIZONTAL_ALIGNMENT_LEFT, -1, 19, UI.TEXT)
+		draw_string(UI.font_bold, Vector2(r.get_center().x - w * 0.5, r.end.y - 12), name, HORIZONTAL_ALIGNMENT_LEFT, -1, 19, UI.ink(UI.ACCENT))
 	if _grab >= 0 and _down:
 		_draw_connector(_pos + Vector2(0, -70), _s.tray[_grab], 1.15)
-		_arrow(_pos + Vector2(0, -110), _pos.lerp(at, 0.7), Color(UI.GOLD, 0.6))
+		_arrow(_pos + Vector2(0, -110), _pos.lerp(at, 0.7), Color(UI.GREEN, 0.7))
 
 
 static func _plug_name(k: String) -> String:
@@ -2099,6 +2149,7 @@ func _draw_connector(c: Vector2, k: String, sc: float) -> void:
 		"sata_p", "sata_d":
 			var w := (112.0 if k == "sata_p" else 68.0) * sc
 			var col := body if k == "sata_p" else Color("c2372f")
+			draw_rect(Rect2(c + Vector2(-w * 0.5, -16 * sc), Vector2(w, 32 * sc)).grow(2.0), Color(UI.TEXT, 0.8))
 			draw_rect(Rect2(c + Vector2(-w * 0.5, -16 * sc), Vector2(w, 32 * sc)), col)
 			draw_rect(Rect2(c + Vector2(-w * 0.5 + 8 * sc, -5 * sc), Vector2(w - 16 * sc, 8 * sc)), Color("0b0c0f"))
 			draw_rect(Rect2(c + Vector2(w * 0.5 - 16 * sc, -5 * sc), Vector2(8 * sc, 14 * sc)), Color("0b0c0f"))
@@ -2110,6 +2161,7 @@ func _draw_connector(c: Vector2, k: String, sc: float) -> void:
 	var w2 := cols * step + 10 * sc + gap
 	var h := rows * step + 10 * sc
 	var r := Rect2(c - Vector2(w2, h) * 0.5, Vector2(w2, h))
+	draw_rect(r.grow(2.0), Color(UI.TEXT, 0.8))
 	draw_rect(r, body)
 	draw_rect(Rect2(c.x - 14 * sc, r.position.y - 9 * sc, 28 * sc, 9 * sc), body.lightened(0.15))
 	for i in cols:

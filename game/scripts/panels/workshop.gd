@@ -7,10 +7,6 @@ func title() -> String:
 	return "SH_DOCK_UPGRADE"
 
 
-func accent() -> Color:
-	return UI.ACCENT_B
-
-
 func watch() -> Array:
 	return [Game.changed]
 
@@ -33,12 +29,12 @@ func build() -> void:
 
 func _room_card(level: int, current: bool) -> Control:
 	var room: Dictionary = Data.ROOMS[level]
-	var card := UI.card(UI.CARD if current else Color("eef0ff"), 14, 22)
+	var card := UI.card(UI.CARD if current else UI.PANEL, 14, 22)
 	var v := UI.vbox(10)
 	card.add_child(v)
 	var h := UI.hbox(12)
 	v.add_child(h)
-	h.add_child(disc(str(room.get("icon", "house")), UI.ACCENT_B, 72))
+	h.add_child(disc(str(room.get("icon", "house")), UI.TEXT, 72))
 	var tv := UI.vbox(2)
 	tv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	tv.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -76,7 +72,7 @@ func _tool_card(info: Dictionary) -> Control:
 	var card := UI.card(UI.CARD, 12, 22)
 	var h := UI.hbox(12)
 	card.add_child(h)
-	h.add_child(disc(str(info.icon), UI.GREEN if owned else UI.ACCENT_B, 68))
+	h.add_child(disc(str(info.icon), UI.GREEN if owned else UI.TEXT, 68))
 	var v := UI.vbox(2)
 	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	v.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -88,14 +84,13 @@ func _tool_card(info: Dictionary) -> Control:
 		have.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		h.add_child(have)
 	else:
-		var b := UI.button(UI.money(int(info.price)), func():
+		var b := price_button(int(info.price), func():
 			if Game.buy_tool(id):
 				Sfx.play("coin")
 				Sfx.vibrate(30)
 				mark_dirty()
 			else:
-				Sfx.play("bad"), UI.GREEN, 80, 22, "coins")
-		b.custom_minimum_size = Vector2(140, 80)
+				Sfx.play("bad"))
 		b.disabled = Game.money < int(info.price)
 		b.add_to_group("tut:buy_" + id)
 		h.add_child(b)

@@ -4,7 +4,10 @@ extends Node3D
 ## rear +X), the case stands on the bench top at y = 0; pc_root sits at the origin, so local == global.
 ## Part models come from res://scripts/part_models.gd (PartModels.path(id)); world_geo.gd builds fallbacks.
 ##
-## Public API: refresh_pc(pc = bench), make_part(id, cat, pc), show_ghost(id, cat, pc), hide_ghost(),
+## The shell sets `main`; the camera then keeps the PC inside the screen band no panel covers.
+## Room and light colours live in world_geo.gd (ROOM).
+## Public API: refresh_pc(pc = bench), make_part(id, cat, pc), style_part(...), panel_pane(case_id),
+## ram_stick(id, x), rebuild(), free_window(), show_ghost(id, cat, pc), hide_ghost(),
 ## remove_part(cat), screen_point(local), set_focus(on), focus_spot(spot, d), focus_point(global, d),
 ## look_from(yaw, pitch), settle(), orbit_input(event), orbit(rel), zoom(f), enable_picking(on),
 ## pick(screen), pick_all(screen, max), spawn(path), set_power(on), set_part_dust(cat, d), wipe_dust(...),
@@ -53,6 +56,10 @@ var orbit_enabled := true
 var hold := false
 var pc: Dictionary = {}
 var power := false
+var main: Node = null          # the shell (set by main.gd); used to find the free part of the screen
+
+var _fit := {}                  # {"box", "yaw", "pitch", "fill"}: keeps the box inside the free band
+var _zoom := 1.0
 
 var _picking := false
 var _sigs := {}
@@ -77,6 +84,7 @@ var _last_pos := Vector2.ZERO
 var _touches := {}
 var _pinch := 0.0
 var _screen: MeshInstance3D
+var _rim: DirectionalLight3D
 
 
 func _ready() -> void:
@@ -118,18 +126,19 @@ func _ready() -> void:
 func _build_light() -> void:
 	var env := Environment.new()
 	env.background_mode = Environment.BG_COLOR
-	env.background_color = Color("33281f")
+	env.background_color = Geo.ROOM.background
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color("b4aca6")
-	env.ambient_light_energy = 0.46
+	env.ambient_light_color = Geo.ROOM.ambient
+	env.ambient_light_energy = Geo.ROOM.ambient_energy
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
-	env.tonemap_exposure = 0.95
+	env.tonemap_exposure = Geo.ROOM.exposure
+	env.tonemap_white = 1.7          # highlight roll-off, so white cases and boards keep their shading
 	var we := WorldEnvironment.new()
 	we.environment = env
 	add_child(we)
 	var sun := DirectionalLight3D.new()
-	sun.light_color = Color("fff0dc")
-	sun.light_energy = 0.62
+	sun.light_color = Geo.ROOM.key
+	sun.light_energy = Geo.ROOM.key_energy
 	sun.rotation = Vector3(deg_to_rad(-46), deg_to_rad(24), 0)
 	sun.shadow_enabled = true
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
@@ -139,10 +148,24 @@ func _build_light() -> void:
 	sun.shadow_opacity = 0.8
 	add_child(sun)
 	var fill := DirectionalLight3D.new()
-	fill.light_color = Color("bcd2ff")
-	fill.light_energy = 0.16
+	fill.light_color = Geo.ROOM.fill
+	fill.light_energy = Geo.ROOM.fill_energy
 	fill.rotation = Vector3(deg_to_rad(-12), deg_to_rad(-50), 0)
 	add_child(fill)
+	# cool rim light from behind (it follows the camera, see _place_camera): picks out top edges so dark
+	# parts stand off the dark case without washing out the white faces the player sees
+	_rim = DirectionalLight3D.new()
+	_rim.light_color = Geo.ROOM.rim
+	_rim.light_energy = Geo.ROOM.rim_energy
+	add_child(_rim)
+	# a soft lamp in front of the open side, so the inside of the case reads
+	var inner := OmniLight3D.new()
+	inner.position = Vector3(-0.02, 0.42, 0.36)
+	inner.light_color = Geo.ROOM.case_light
+	inner.light_energy = Geo.ROOM.case_light_energy
+	inner.omni_range = 0.85
+	inner.omni_attenuation = 0.6
+	add_child(inner)
 
 
 # ---------------------------------------------------------------- the PC
@@ -158,19 +181,119 @@ func refresh_pc(which: Dictionary = {}) -> void:
 		reset_dust_mask()
 	pc = p
 	var parts: Dictionary = p.get("parts", {})
+	var shade := room.find_child("case_shadow", true, false) as Node3D
+	if shade:
+		shade.visible = parts.has("case")
 	for cat in Data.CATS:
 		var inst: Dictionary = parts.get(cat, {})
 		if inst.is_empty():
 			remove_part(cat)
 			continue
-		var sig := "%d/%s/%s" % [int(inst.get("u", 0)), inst.id, str((p.get("flags", {}) as Dictionary).get(cat, {}))]
+		var fl: Dictionary = (p.get("flags", {}) as Dictionary).get(cat, {})
+		var sig := "%d/%s/%s/%d" % [int(inst.get("u", 0)), inst.id, str(fl), int(inst.get("s", -1))]
 		if not part_nodes.has(cat) or _sigs.get(cat, "") != sig:
 			remove_part(cat)
-			attach(cat, make_part(inst.id, cat, p))
+			var n := make_part(inst.id, cat, p)
+			style_part(n, cat, inst.id, inst, fl)
+			if cat == "case":
+				var panel := n.find_child("PANEL", true, false) as Node3D
+				if panel:
+					panel.visible = false   # on the bench the case is open, its insides on show
+			attach(cat, n)
 			part_uids[cat] = int(inst.get("u", 0))
 			_sigs[cat] = sig
 		set_part_dust(cat, float(inst.get("d", 0.0)))
 	refresh_extras()
+
+
+## Builds every part again (after a flow moved latches, covers and the like).
+func rebuild(which: Dictionary = {}) -> void:
+	_sigs.clear()
+	refresh_pc(which)
+
+
+## Per-item looks of a model: a broken warranty seal, a one-stick kit, sticks put in the wrong slots.
+func style_part(n: Node3D, cat: String, id: String, inst: Dictionary = {}, flags: Dictionary = {}) -> void:
+	if cat == "gpu" or cat == "psu":
+		var seal := n.find_child("SEAL", true, false) as Node3D
+		if seal:
+			seal.visible = int(inst.get("s", -1)) != 0
+		if cat == "psu" and not bool(flags.get("fan_down", true)) and n.scene_file_path != "":
+			# the fallback model builds its own orientation; a model is turned over around its middle
+			var mid := (Geo.PSU_MIN + Geo.PSU_MAX) * 0.5
+			var flip := Transform3D(Basis(Vector3.RIGHT, PI), mid - Basis(Vector3.RIGHT, PI) * mid)
+			for c in n.get_children():
+				if c is Node3D:
+					(c as Node3D).transform = flip * (c as Node3D).transform
+	elif cat == "ram":
+		var second := n.find_child("STICK_2", true, false) as Node3D
+		if second == null:
+			return
+		if int((Data.parts.get(id, {}) as Dictionary).get("sticks", 2)) < 2:
+			second.visible = false
+		elif not bool(flags.get("dual", true)):
+			second.position.x += Geo.RAM_X[0] - Geo.RAM_X[3]   # both on one channel (A1 + A2)
+
+
+## The transform of `node` relative to `root`.
+func _xf_in(node: Node, root: Node) -> Transform3D:
+	var xf := Transform3D.IDENTITY
+	while node != null and node != root:
+		if node is Node3D:
+			xf = (node as Node3D).transform * xf
+		node = node.get_parent()
+	return xf
+
+
+## Takes a named piece out of a part model, keeping its place in case coordinates; null when absent.
+func _extract(n: Node3D, name_of: String) -> Node3D:
+	var piece := n.find_child(name_of, true, false) as Node3D
+	if piece == null:
+		return null
+	var xf := _xf_in(piece, n)
+	for c in piece.find_children("*", "", true, false) + [piece]:
+		c.owner = null
+	piece.get_parent().remove_child(piece)
+	piece.transform = xf
+	var holder := Node3D.new()
+	holder.add_child(piece)
+	return holder
+
+
+## The side panel of a case on its own (for sliding it off and on), placed as on the closed case.
+func panel_pane(id: String) -> Node3D:
+	var n := make_part(id, "case")
+	var out := _extract(n, "PANEL")
+	n.free()
+	if out == null:
+		var p: Dictionary = Data.parts.get(id, {})
+		out = Node3D.new()
+		var pane := Node3D.new()
+		pane.position = Vector3(0, 0, 0.113)
+		out.add_child(pane)
+		Geo.side_panel(pane, Geo._color_of(p, Color("262a33")), bool(p.get("glass", true)))
+	return out
+
+
+## One RAM module of the kit, standing in the slot at case x = `x`.
+func ram_stick(id: String, x: float) -> Node3D:
+	var n := make_part(id, "ram")
+	var out := _extract(n, "STICK_1")
+	n.free()
+	if out == null:
+		out = Node3D.new()
+		Geo.ram_stick(out, Data.parts[id], x)
+		return out
+	var piece: Node3D = out.get_child(0)
+	var box := AABB()
+	var first := true
+	for mi in meshes_of(piece):
+		var bb: AABB = _xf_in(mi, out) * mi.get_aabb()
+		box = bb if first else box.merge(bb)
+		first = false
+	if not first:
+		piece.position.x += x - box.get_center().x
+	return out
 
 
 ## Rebuilds the cables and the small state visuals (rear covers) from the current flags.
@@ -252,6 +375,7 @@ func spawn(path: String) -> Node3D:
 func show_ghost(id: String, cat: String, p: Dictionary = {}) -> Node3D:
 	hide_ghost()
 	var n := make_part(id, cat, p)
+	style_part(n, cat, id, {}, (p.get("flags", {}) as Dictionary).get(cat, {}))
 	var m := StandardMaterial3D.new()
 	m.albedo_color = Color(1.0, 0.82, 0.25, 0.3)
 	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
@@ -289,13 +413,21 @@ func _register(n: Node3D, cat: String) -> void:
 			rotors.append(c)
 			_add_fan(c, cat)
 	for mi in meshes_of(n):
-		if mi.mesh == null or rotors.any(func(r): return r == mi or r.is_ancestor_of(mi)):
+		if mi.mesh == null or rotors.any(func(r): return r == mi or r.is_ancestor_of(mi)) or _is_glass(mi, n):
 			continue
 		var shape: ConcavePolygonShape3D = mi.mesh.create_trimesh_shape()
 		if shape == null:
 			continue
 		shape.backface_collision = true
 		_body(mi, shape, cat, null)
+
+
+func _is_glass(node: Node, root: Node) -> bool:
+	while node != null and node != root:
+		if str(node.name).begins_with("GLASS"):
+			return true
+		node = node.get_parent()
+	return false
 
 
 func _body(parent: Node3D, shape: Shape3D, cat: String, rotor: Node3D) -> StaticBody3D:
@@ -329,10 +461,10 @@ func _add_fan(rotor: Node3D, cat: String) -> void:
 		return
 	var s := box.size
 	var axis := Vector3.BACK
-	if s.x <= s.y and s.x <= s.z:
+	if str(rotor.name).begins_with("FAN_") or (s.y <= s.x and s.y <= s.z):
+		axis = Vector3.UP            # model rotors (FAN_*) spin about their local +Y
+	elif s.x <= s.y and s.x <= s.z:
 		axis = Vector3.RIGHT
-	elif s.y <= s.x and s.y <= s.z:
-		axis = Vector3.UP
 	var radius: float = float(rotor.get_meta("fan")) if rotor.has_meta("fan") else maxf(s.x, maxf(s.y, s.z)) * 0.5
 	_fans[rotor] = {"cat": cat, "base": rotor.transform, "center": box.get_center(), "axis": axis, "radius": radius, "angle": 0.0, "speed": 0.0}
 	var disc := CylinderShape3D.new()
@@ -414,12 +546,111 @@ func screen_point(local: Vector3) -> Vector2:
 
 
 func set_focus(on: bool) -> void:
-	if on:
-		focus_point(pc_root.to_global(SPOTS.case), 1.05)
-		look_from(0.35, 0.2)
+	var box := part_box("case")
+	if on and box.size == Vector3.ZERO:   # empty bench: step back and show the mat
+		_frame_box(AABB(pc_root.to_global(SPOTS.case) - Vector3(0.222, 0.235, 0.11), Vector3(0.444, 0.47, 0.22)), -0.34, 0.26, 0.72)
+	elif on:
+		_frame_box(box, -0.34, 0.14, 0.95)
+	elif part_nodes.has("case"):
+		_frame_box(box, -0.42, 0.24, 0.68)   # the hub: the PC large, the workshop around it
 	else:
 		focus_point(Vector3(0.0, 0.16, -0.1), 2.3)
 		look_from(0.4, 0.3)
+
+
+## World-space bounds of a part's visible meshes (empty when the part is not there).
+func part_box(cat: String) -> AABB:
+	var box := AABB()
+	var first := true
+	if part_nodes.has(cat):
+		for mi in meshes_of(part_nodes[cat]):
+			if not mi.is_visible_in_tree():
+				continue
+			var b: AABB = mi.global_transform * mi.get_aabb()
+			box = b if first else box.merge(b)
+			first = false
+	return box
+
+
+## Keeps the world-space box, seen from (y, p), inside the free band of the screen; `fill` is the share
+## of the band it may take.
+func _frame_box(box: AABB, y: float, p: float, fill: float) -> void:
+	focus_point(box.get_center(), 1.2)
+	_fit = {"box": box, "yaw": y, "pitch": p, "fill": fill}
+	_track_window()
+	look_from(y, p)
+
+
+## Distance, target and vertical offset that show the framed box inside `band`.
+func _solve_fit(band: Vector2, vp: Vector2) -> Dictionary:
+	var box: AABB = _fit.box
+	var fill: float = _fit.fill
+	var b := Basis.from_euler(Vector3(-float(_fit.pitch), float(_fit.yaw), 0.0), EULER_ORDER_YXZ)
+	var f := vp.x / (2.0 * tan(deg_to_rad(cam.fov) * 0.5))   # pixels per metre at 1 m
+	var at := box.get_center()
+	var d := 1.2
+	var lo := Vector2.ZERO
+	var hi := Vector2.ZERO
+	for it in 6:
+		lo = Vector2(INF, INF)
+		hi = Vector2(-INF, -INF)
+		for i in 8:
+			var rel: Vector3 = box.get_endpoint(i) - at
+			var q := Vector2(rel.dot(b.x), -rel.dot(b.y)) * f / maxf(0.05, d - rel.dot(b.z))
+			lo = lo.min(q)
+			hi = hi.max(q)
+		d *= maxf((hi.x - lo.x) / (vp.x * fill), (hi.y - lo.y) / ((band.y - band.x) * fill))
+	var mid := (lo + hi) * 0.5     # perspective pushes the near side outwards: re-centre
+	return {"at": at + b.x * (mid.x * d / f), "dist": d,
+		"v_off": ((band.x + band.y) * 0.5 - vp.y * 0.5 - mid.y) * d / f}
+
+
+## The vertical screen band (top, bottom) in viewport pixels that the shell's UI leaves uncovered.
+func free_window() -> Vector2:
+	var vp := get_viewport().get_visible_rect().size
+	var band := Vector2(0.0, vp.y)
+	if hold or main == null or not is_instance_valid(main):
+		return band
+	var panel: Variant = main.get("current_panel")
+	if panel is Control and is_instance_valid(panel) and panel.has_method("is_sheet") and panel.is_sheet():
+		band = Vector2(56.0, vp.y - float(panel.sheet_height()))   # the back bar only covers corners
+	var rects: Array = []
+	for key in ["_hud_layer", "_dock_layer"]:
+		var layer: Variant = main.get(key)
+		if layer is Control and (layer as Control).is_visible_in_tree():
+			for c in (layer as Control).get_children():
+				if c is Control and c.visible and c.size.y > 1.0 and c.size.y < vp.y * 0.5:
+					rects.append((c as Control).get_global_rect())
+	var tutorial: Variant = main.get("_tutorial")     # its hint bubble must not hide the bottom of the PC
+	if tutorial is Node:
+		var bubble: Variant = (tutorial as Node).get("_bubble")
+		if bubble is Control and (bubble as Control).is_visible_in_tree():
+			var r2: Rect2 = (bubble as Control).get_global_rect()
+			if r2.position.y > vp.y * 0.42:
+				rects.append(r2)
+	for r in rects:
+		if (r as Rect2).get_center().y > vp.y * 0.5:
+			band.y = minf(band.y, r.position.y)
+		else:
+			band.x = maxf(band.x, r.end.y)
+	band.y = maxf(band.y, band.x + vp.y * 0.22)
+	return band
+
+
+## Centres the view in the free band (and re-fits a framed subject when the band changes).
+func _track_window() -> void:
+	if hold or main == null or cam == null or not is_inside_tree():
+		return
+	var vp := get_viewport().get_visible_rect().size
+	var band := free_window()
+	var k := 2.0 * tan(deg_to_rad(cam.fov) * 0.5)   # visible width per metre of distance
+	if _fit.has("box"):
+		var fit := _solve_fit(band, vp)
+		_target.pivot = fit.at
+		_target.dist = clampf(float(fit.dist) * _zoom, 0.3, 2.4)
+		_target.v_off = float(fit.v_off) * float(_target.dist) / float(fit.dist)
+		return
+	_target.v_off = ((band.x + band.y) * 0.5 - vp.y * 0.5) * k * float(_target.dist) / vp.x
 
 
 func focus_spot(spot: String, d: float) -> void:
@@ -427,9 +658,12 @@ func focus_spot(spot: String, d: float) -> void:
 
 
 func focus_point(global_point: Vector3, d: float) -> void:
+	_fit = {}
+	_zoom = 1.0
 	_target.pivot = global_point
 	_target.dist = d
 	_target.v_off = 0.02 * d
+	_track_window()
 
 
 ## Smoothly turns the camera (setting yaw / pitch directly cancels it).
@@ -441,6 +675,7 @@ func look_from(y: float, p: float) -> void:
 
 ## Jumps to the camera targets at once (screenshots, tests).
 func settle() -> void:
+	_track_window()
 	pivot = _target.pivot
 	dist = _target.dist
 	v_off = _target.v_off
@@ -459,7 +694,10 @@ func orbit(rel: Vector2) -> void:
 
 
 func zoom(factor: float) -> void:
-	_target.dist = clampf(float(_target.dist) * factor, 0.2, 2.4)
+	if _fit.has("box"):
+		_zoom = clampf(_zoom * factor, 0.45, 1.6)
+	else:
+		_target.dist = clampf(float(_target.dist) * factor, 0.2, 2.4)
 	_last_input = t
 
 
@@ -508,16 +746,24 @@ func _unhandled_input(e: InputEvent) -> void:
 
 
 func _place_camera() -> void:
-	var b := Basis.from_euler(Vector3(-pitch, yaw, 0.0), EULER_ORDER_YXZ)
+	var tilt := pitch
+	if dist < 0.8 and pivot.y > 0.29 and pivot.z < 0.09 and part_nodes.has("case"):
+		# close-ups near the top stay under the case roof: look in through the open side
+		var reach := (0.11 - pivot.z) / maxf(0.3, cos(yaw))
+		tilt = minf(pitch, atan(maxf(0.0, 0.466 - pivot.y) / reach))
+	var b := Basis.from_euler(Vector3(-tilt, yaw, 0.0), EULER_ORDER_YXZ)
 	var pos := pivot + b * Vector3(0, 0, dist)
 	if _shake > 0.0:
 		pos += b * Vector3(randf_range(-1, 1), randf_range(-1, 1), 0) * _shake * 0.008
 	cam.transform = Transform3D(b, pos)
 	cam.v_offset = v_off
+	if _rim:
+		_rim.basis = Basis.looking_at(Basis(Vector3.UP, yaw) * Vector3(-0.62, -0.55, 0.56).normalized())
 
 
 func _process(delta: float) -> void:
 	t += delta
+	_track_window()
 	var k := 1.0 - exp(-delta * 7.0)
 	pivot = pivot.lerp(_target.pivot, k)
 	dist = lerpf(dist, _target.dist, k)

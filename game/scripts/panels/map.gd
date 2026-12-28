@@ -23,10 +23,6 @@ func subtitle() -> String:
 	return "%02d:00 - %02d:00" % [int(Data.PLACES[p].open), int(Data.PLACES[p].close)]
 
 
-func accent() -> Color:
-	return UI.ACCENT2
-
-
 func watch() -> Array:
 	return [Game.changed, Game.place_changed, Game.market_changed, Game.inventory_changed]
 
@@ -37,8 +33,8 @@ func handle_back() -> bool:
 	if _place() != "":
 		arg = null
 		_go_home()
-		_refresh_head()
-		rebuild()
+		scroller.scroll_vertical = 0
+		mark_dirty()
 		return true
 	return false
 
@@ -50,12 +46,6 @@ func _exit_tree() -> void:
 func _go_home() -> void:
 	if Game.place != "home":
 		Game.travel("home")
-
-
-func _refresh_head() -> void:
-	if not _head.is_empty():
-		var c := accent()
-		(_head.card as PanelContainer).add_theme_stylebox_override("panel", UI.grad_box(c.lightened(0.08), Kit.deep(c, 0.46), 26, 14))
 
 
 func build() -> void:
@@ -78,15 +68,15 @@ func build() -> void:
 func _place_row(pid: String, pl: Dictionary) -> Control:
 	var locked: bool = Game.level < int(pl.get("lvl", 1))
 	var open: bool = Game.is_open(pid)
-	var card := UI.card(UI.CARD if not locked else Color("e6ecf7"), 12, 22)
+	var card := UI.card(UI.PANEL if locked else UI.CARD, 12, 22)
 	var h := UI.hbox(12)
 	card.add_child(h)
-	h.add_child(disc(str(pl.get("icon", "map-pin")), UI.MUTED if locked else UI.ACCENT2, 72))
+	h.add_child(disc("lock" if locked else str(pl.get("icon", "map-pin")), UI.MUTED if locked else UI.TEXT, 72))
 	var v := UI.vbox(2)
 	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	v.alignment = BoxContainer.ALIGNMENT_CENTER
 	h.add_child(v)
-	v.add_child(wrap_label(place_name(pid), 21, UI.TEXT, true))
+	v.add_child(wrap_label(place_name(pid), 21, UI.MUTED if locked else UI.TEXT, true))
 	var info := "%02d:00 - %02d:00" % [int(pl.get("open", 9)), int(pl.get("close", 21))]
 	if not locked and pid != "shop":
 		info = tr("SH_TRAVEL").format({"m": Game.travel_minutes(pid)}) + " · " + info
@@ -96,7 +86,7 @@ func _place_row(pid: String, pl: Dictionary) -> Control:
 	elif not open and pid != "shop":
 		h.add_child(UI.badge(tr("SH_CLOSED"), UI.WARN, 18, "clock"))
 	else:
-		var go := UI.button(tr("SH_GO"), func(): _go(pid), UI.ACCENT2, 80, 22, "car")
+		var go := UI.button(tr("SH_GO"), func(): _go(pid), UI.CARD2, 80, 22, "car")
 		go.custom_minimum_size = Vector2(140, 80)
 		go.add_to_group("tut:go_" + pid)
 		h.add_child(go)
@@ -116,14 +106,12 @@ func _go(id: String) -> void:
 	if id in WITH_PAGE:
 		arg = {"place": id}
 		scroller.scroll_vertical = 0
-		_refresh_head()
-		rebuild()
+		mark_dirty()
 	else:
 		mark_dirty()
 
 
 func _build_place(id: String) -> void:
-	_refresh_head()
 	if id == "radio" and not Game.chip_stall.is_empty():
 		body.add_child(section(tr("SH_CHIPS")))
 		for e in Game.chip_stall:
@@ -140,7 +128,7 @@ func _chip_card(e: Dictionary) -> Control:
 	var card := UI.card(UI.CARD, 12, 22)
 	var h := UI.hbox(12)
 	card.add_child(h)
-	h.add_child(disc("cpu", UI.PURPLE, 68))
+	h.add_child(UI.thumb(str(e.id), 100))
 	var v := UI.vbox(2)
 	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	v.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -149,14 +137,12 @@ func _chip_card(e: Dictionary) -> Control:
 	var tested: bool = e.get("tested", false)
 	v.add_child(state_line({"text": tr("SH_CHIP_TESTED" if tested else "SH_CHIP_UNTESTED"), "color": UI.GREEN if tested else UI.WARN,
 		"icon": "circle-check" if tested else "circle-help"}, 17))
-	var buy := UI.button(UI.money(int(e.price)), func():
+	h.add_child(price_button(int(e.price), func():
 		if Game.buy_chip(e):
 			Sfx.play("coin")
 			mark_dirty()
 		else:
-			Sfx.play("bad"), UI.GREEN, 80, 22, "coins")
-	buy.custom_minimum_size = Vector2(140, 80)
-	h.add_child(buy)
+			Sfx.play("bad")))
 	return card
 
 
@@ -166,14 +152,14 @@ func _lot_card(l: Dictionary) -> Control:
 	card.add_child(v)
 	var h := UI.hbox(12)
 	v.add_child(h)
-	h.add_child(UI.thumb(str(l.id), 88))
+	h.add_child(UI.thumb(str(l.id), 100))
 	var tv := UI.vbox(3)
 	tv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	tv.alignment = BoxContainer.ALIGNMENT_CENTER
 	h.add_child(tv)
 	tv.add_child(Kit.clamp_lines(wrap_label(Data.short_name(str(l.id)), 21, UI.TEXT, true), 2))
 	tv.add_child(cond_row(int(l.get("c", 100))))
-	v.add_child(state_line({"text": tr("SH_BID_NOW").format({"p": UI.money(int(l.price))}), "color": UI.ACCENT_B, "icon": "gavel"}, 18))
+	v.add_child(state_line({"text": tr("SH_BID_NOW").format({"p": UI.money(int(l.price))}), "color": UI.TEXT, "icon": "gavel"}, 18))
 	var bh := UI.hbox(10)
 	v.add_child(bh)
 	var step := maxi(2, int(int(l.price) * 0.08))

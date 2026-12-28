@@ -262,9 +262,16 @@ func _repair_save() -> void:
 	flea = flea.filter(func(l): return Data.parts.has(l.get("id", "")))
 	for k in stalls:
 		stalls[k] = stalls[k].filter(func(l): return Data.parts.has(l.get("id", "")))
+	pcs = pcs.filter(func(pc): return pc.has("uid"))
 	for pc in pcs:
 		_repair_pc(pc)
+	orders = orders.filter(func(o): return o.has("uid") and o.has("type") and Data.CLIENTS.has(o.get("client", "")))
 	for o in orders:
+		var info: Dictionary = Data.CLIENTS[o.client]
+		o.merge({"who": info.who, "pers": info.pers, "hue": float(info.hue), "sym": "SYM_NOPOST", "fault": "", "pay": 0,
+			"labor": 0, "budget": 0, "deposit": 0, "req": "", "need": {}, "cat": "", "fault_u": -1, "orig": "", "repl": "",
+			"deadline": day + 2, "accepted": false, "stage": "offer", "house": 0, "pc": -1, "pcdata": {}, "made": day,
+			"haggled": false, "paste": false})
 		var d: Dictionary = o.get("pcdata", {})
 		if not d.is_empty():
 			_repair_pc(d)
@@ -276,7 +283,9 @@ func _repair_save() -> void:
 
 
 func _repair_pc(pc: Dictionary) -> void:
-	for cat in pc.get("parts", {}).keys():
+	if not pc.has("parts"):
+		pc["parts"] = {}
+	for cat in pc.parts.keys():
 		if not Data.parts.has(pc.parts[cat].get("id", "")):
 			pc.parts.erase(cat)
 	if not pc.has("flags"):
@@ -690,7 +699,7 @@ func post_check(pc: Dictionary) -> Dictionary:
 	if ps.has("gpu") and not fl.gpu.power:
 		return _post_fail(r, "noimage", "POST_GPU_POWER", "VGA")
 	# the machine passes POST; now the things that show up after it
-	if not ps.has("cool") or not fl.cool.fan:
+	if not ps.has("cool") or not fl.cool.fan or f.get("cool", "") in ["cool_fan", "burnt"]:
 		r.fan_error = true
 		r.reason = "POST_FAN"
 	if boot.call("mb") == "cmos_err":
@@ -743,9 +752,11 @@ func bench_calc(pc: Dictionary) -> Dictionary:
 	if ps.has("cool"):
 		cap = float(part(ps.cool).cap)
 		var cf := fault_of(ps.cool)
-		temp += float(ps.cool.d) * 18.0 + (30.0 if cf == "cool_fan" else (45.0 if cf == "cool_pump" else 0.0))
+		temp += float(ps.cool.d) * 18.0
 		temp += (40.0 if fl.cool.film else 0.0) + (30.0 if not fl.cool.fan else 0.0) + (8.0 if not fl.cool.order else 0.0)
 	temp += 38.0 * float(cpu.tdp) / cap + (1.0 - float(pc.paste)) * 28.0 + case_d * 8.0
+	if ps.has("cool") and fault_of(ps.cool) in ["cool_fan", "cool_pump", "burnt"]:
+		temp = maxf(temp + 30.0, 97.0 if fault_of(ps.cool) == "cool_fan" else 100.0)
 	var cpu_hot := temp >= 95.0
 	temp = minf(temp, 100.0)
 	var gtemp := 0.0
@@ -935,6 +946,7 @@ func repair_part(inst: Dictionary, ok: bool, opened := true) -> void:
 		if int(inst.c) <= 5:
 			inst["c"] = 5
 			set_fault(inst, "burnt")
+			_stock_if_old(inst.id)
 	add_time(25)
 	changed.emit()
 	inventory_changed.emit()
@@ -1015,6 +1027,7 @@ func power_surge(pc: Dictionary) -> String:
 	var victim: String = targets[rng.randi() % targets.size()]
 	set_fault(pc.parts[victim], "burnt")
 	pc.parts[victim]["c"] = mini(int(pc.parts[victim].c), 30)
+	_stock_if_old(pc.parts[victim].id)
 	notify.emit(tr("NOTE_SURGE").format({"item": Data.short_name(pc.parts[victim].id)}), "bad")
 	bump("surges")
 	pcs_changed.emit()
@@ -1092,6 +1105,7 @@ func _pay(amount: int) -> bool:
 	money -= amount
 	today.spent = int(today.get("spent", 0)) + amount
 	changed.emit()
+	_ensure_free_work()
 	return true
 
 
@@ -1288,6 +1302,7 @@ func pay_debt(amount: int) -> int:
 	if debt == 0:
 		notify.emit(tr("NOTE_DEBT_FREE"), "good")
 	changed.emit()
+	_ensure_free_work()
 	return paid
 
 
@@ -1404,7 +1419,7 @@ func _listing(id: String, market_id: String, broken_p: float, price_k: float, cm
 	var inst := make_inst(id, rng.randi_range(cmin, cmax), rng.randf_range(0.0, 0.6))
 	var good_value := value(inst)
 	var f := ""
-	if rng.randf() < broken_p:
+	if rng.randf() < broken_p and str(Data.get_part(id).cat) != "case":
 		f = pick_fault(id)
 	var known := f != "" and (market_id == "scrap" or rng.randf() < 0.35)
 	var price := maxi(2, int(good_value * price_k * rng.randf_range(0.92, 1.12) * (0.35 if known else 1.0)))
@@ -1437,6 +1452,10 @@ func _refresh_markets() -> void:
 	for o in orders:
 		if str(o.get("repl", "")) != "" and o.stage != "done":
 			_guarantee_used(str(o.repl))
+		var client_pc := order_pc(o)
+		for cat in client_pc.get("parts", {}):
+			if fault_of(client_pc.parts[cat]) != "":
+				_stock_if_old(client_pc.parts[cat].id)
 	flea = _random_listings("radio", 8, pool, 0.14, 1.0, 45, 95)
 	stalls = {
 		"pawn": _random_listings("pawn", 4, pool, 0.05, 1.25, 60, 92),
@@ -1465,9 +1484,28 @@ func _refresh_chips() -> void:
 	for id in picks:
 		if not Data.parts.has(id):
 			continue
-		var tested := rng.randf() < 0.5
-		var price := int(Data.parts[id].price * (0.35 if tested else 0.18)) + 10
-		chip_stall.append({"uid": uid(), "id": id, "price": price, "tested": tested, "dud": not tested and rng.randf() < 0.35})
+		_add_stall_chip(id, rng.randf() < 0.5)
+
+
+## Price of a donor GPU core on the radio market: tested ones cost more, untested ones are a lottery.
+func chip_price(id: String, tested: bool) -> int:
+	return int(float(Data.get_part(id).get("price", 0)) * (0.35 if tested else 0.18)) + 10
+
+
+func _add_stall_chip(id: String, tested: bool) -> void:
+	chip_stall.append({"uid": uid(), "id": id, "price": chip_price(id, tested), "tested": tested, "dud": not tested and rng.randf() < 0.35})
+
+
+func _guarantee_chip(id: String) -> void:
+	if not chip_stall.any(func(c): return c.id == id):
+		_add_stall_chip(id, true)
+
+
+## Older parts are not sold new: put a working one up second hand.
+func _stock_if_old(id: String) -> void:
+	if Data.get_part(id).get("old", false):
+		_guarantee_used(id)
+		market_changed.emit()
 
 
 ## Makes sure a part a client order needs can be found on the used market.
@@ -1681,6 +1719,10 @@ func _make_repair(o: Dictionary) -> bool:
 			o.repl = rep_part.id
 			_guarantee_used(rep_part.id)
 		o.deposit = o.budget            # the client pays for the new part up front
+	elif str(fd.fix) == "chip":
+		o.budget = chip_price(o.orig, true)
+		o.deposit = o.budget            # the client pays for the donor chip up front
+		_guarantee_chip(o.orig)
 	else:
 		o.budget = int(fd.cost)
 	o.pay = o.labor + o.budget + (10 if level == 1 else 0)
@@ -1741,7 +1783,7 @@ func _make_upgrade(o: Dictionary) -> bool:
 					target = _cheapest(pc, "ram", func(p): return int(p.gb) >= gb)
 				"gpu":
 					var cur := int(part(pc.parts.gpu).perf) if pc.parts.has("gpu") else 10
-					var want := maxi(36, int(cur * 1.5))
+					var want := maxi(36, int(cur * 1.35))
 					need = {"gpu": want}
 					target = _cheapest(pc, "gpu", func(p): return int(p.perf) >= want and _psu_can(pc, p))
 				"cpu":
@@ -1765,7 +1807,7 @@ func _make_upgrade(o: Dictionary) -> bool:
 			o.budget = int(ceil(new_price(target) * 1.25 / 5.0)) * 5
 			o.labor = _labor(o, 35.0)
 			o.pay = o.budget + o.labor
-			o.deposit = int(o.budget / 2.0)
+			o.deposit = mini(o.budget, new_price(target))     # the client pays for the part up front
 			return true
 	return false
 
@@ -1798,7 +1840,7 @@ func _make_build(o: Dictionary) -> void:
 	o.budget = int(round(float(b.budget) * rng.randf_range(0.97, 1.08) / 10.0)) * 10
 	o.labor = _labor(o, float(b.labor))
 	o.pay = o.budget + o.labor
-	o.deposit = int(o.budget / 2.0)
+	o.deposit = int(o.budget * 0.65)
 	o.deadline = day + int(b.days) + int(Data.PERSONAS[o.pers].days)
 
 
@@ -1857,6 +1899,14 @@ func gen_order(type := "") -> Dictionary:
 		_make_clean(o)
 	_add_offer(o)
 	return o
+
+
+## Nobody is left without money and without work: cleaning a PC costs nothing.
+func _ensure_free_work() -> bool:
+	if money >= 100 or orders.any(func(o): return o.type in ["clean", "virus"] and str(o.stage) != "done"):
+		return false
+	gen_order("clean")
+	return true
 
 
 func _add_offer(o: Dictionary) -> void:
@@ -2327,6 +2377,8 @@ func end_day() -> Dictionary:
 		gen_order()
 		offers += 1
 		n -= 1
+		summary.offers += 1
+	if _ensure_free_work():
 		summary.offers += 1
 	today = _new_today()
 	_new_daily()

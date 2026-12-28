@@ -1,19 +1,18 @@
 extends BasePanel
-## The workbench: the order strip (with what is still left to do), the five actions (power, test, clean,
-## cables, OS) and the eight part slots of the computer on the bench. The sheet is kept low so the 3D case
-## stays visible above it; parts can also be tapped right on the 3D model (open_slot).
+## The workbench: the open computer fills the upper part of the screen (a callout names what is wrong), below
+## it four actions, the eight part slots with their real pictures and status dots, and one main button that
+## hands the order over (or sells an own build). Parts can also be tapped on the 3D model (open_slot).
 
 const CATS_GRID := ["case", "mb", "cpu", "cool", "ram", "gpu", "sto", "psu"]
-const SHEET_H := 540.0
+const SHEET_H := 548.0
 ## camera spot in world.gd for each slot
 const SPOTS := {"case": "case", "mb": "case", "cpu": "socket", "cool": "socket", "ram": "ram", "gpu": "pcie", "sto": "sto", "psu": "psu"}
+const OS_ISSUES := ["ISSUE_VIRUS", "ISSUE_DRIVERS", "POST_NO_OS"]
 
 var _zoomed := false
 var _opened := {}
-
-
-func title() -> String:
-	return "SH_BENCH"
+var _callout: Control
+var _os_btn: Button
 
 
 func is_sheet() -> bool:
@@ -28,6 +27,32 @@ func sheet_height() -> float:
 	return SHEET_H
 
 
+## The operating system button lives in the header: it needs a drive.
+func head_right_w() -> float:
+	return 232.0 if _has_drive() else 140.0
+
+
+func _has_drive() -> bool:
+	var pc := Game.bench()
+	return not pc.is_empty() and (pc.parts as Dictionary).has("sto")
+
+
+func title() -> String:
+	var pc := Game.bench()
+	if pc.is_empty():
+		return "SH_BENCH"
+	var order := _order_of(pc)
+	return who(str(order.client)) if not order.is_empty() else tr(str(pc.get("name", "PC")))
+
+
+func subtitle() -> String:
+	var pc := Game.bench()
+	if pc.is_empty():
+		return ""
+	var order := _order_of(pc)
+	return Game.order_symptom(order) if not order.is_empty() else tr("SH_OWN_BUILD")
+
+
 func watch() -> Array:
 	return [Game.pcs_changed, Game.inventory_changed, Game.orders_changed, Game.changed]
 
@@ -37,23 +62,35 @@ func _order_of(pc: Dictionary) -> Dictionary:
 	return Game.find_order(u) if u >= 0 else {}
 
 
+func _powered(pc: Dictionary) -> bool:
+	return str((main.shell.powered as Dictionary).get(int(pc.uid), "")) == main.tutorial_sig(pc)
+
+
 func build() -> void:
+	if _callout != null and is_instance_valid(_callout):
+		_callout.queue_free()
+	_callout = null
 	var pc := Game.bench()
 	if pc.is_empty():
+		_os_button("")
 		_build_empty()
 		return
 	_open_case(pc)
 	var order := _order_of(pc)
 	var issues: Array = Game.deliver_issues(order, pc) if not order.is_empty() else []
-	body.add_child(_strip(pc, order, issues))
-	body.add_child(_actions(pc, issues))
+	var ready: bool = not order.is_empty() and Game.can_deliver(order, pc)
+	var next := _next_action(pc, issues, ready)
+	_os_button(next)
+	body.add_child(_actions(pc, next))
 	var g := GridContainer.new()
 	g.columns = 4
-	g.add_theme_constant_override("h_separation", 8)
-	g.add_theme_constant_override("v_separation", 8)
+	g.add_theme_constant_override("h_separation", 10)
+	g.add_theme_constant_override("v_separation", 10)
 	for cat in CATS_GRID:
 		g.add_child(_slot(pc, cat))
 	body.add_child(g)
+	body.add_child(_main_button(pc, order, issues, ready))
+	_make_callout(pc, order, issues, ready)
 
 
 func _process(d: float) -> void:
@@ -63,6 +100,9 @@ func _process(d: float) -> void:
 		_zoomed = false
 		if main.world and main.world.has_method("set_focus"):
 			main.world.call("set_focus", true)
+			main.reframe()
+	if _callout != null and is_instance_valid(_callout):
+		_callout.position = Vector2(M, HEAD_H + float(main.tip_height()) + 10.0)
 
 
 ## A computer arrives closed: take the side panel off once, so the parts can be seen and tapped.
@@ -76,103 +116,133 @@ func _open_case(pc: Dictionary) -> void:
 		Sfx.play("screw")
 
 
-func _strip(pc: Dictionary, order: Dictionary, issues: Array) -> Control:
-	var card := UI.card(UI.CARD, 12, 22)
-	var col := UI.vbox(8)
-	card.add_child(col)
-	var h := UI.hbox(12)
-	col.add_child(h)
-	if order.is_empty():
-		h.add_child(disc("pc-case", UI.ACCENT_B, 60))
-		var v := UI.vbox(2)
-		v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		v.alignment = BoxContainer.ALIGNMENT_CENTER
-		h.add_child(v)
-		v.add_child(wrap_label(tr(str(pc.get("name", "PC"))), 21, UI.TEXT, true))
-		v.add_child(wrap_label(tr("SH_OWN_BUILD"), 17, UI.MUTED))
-		return card
-	var client := str(order.get("client", ""))
-	h.add_child(UI.avatar(who(client), name_color(client), 60))
-	var v := UI.vbox(1)
-	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	v.alignment = BoxContainer.ALIGNMENT_CENTER
-	h.add_child(v)
-	v.add_child(wrap_label("%s · %s" % [who(client), order_name(str(order.get("type", "repair")))], 20, UI.TEXT, true))
-	v.add_child(Kit.clamp_lines(wrap_label(Game.order_symptom(order), 17, UI.MUTED), 2))
-	var right := UI.vbox(4)
-	right.alignment = BoxContainer.ALIGNMENT_CENTER
-	h.add_child(right)
-	var pay := UI.money(int(order.get("pay", 0)))
-	if Game.can_deliver(order, pc):
-		var b := UI.button(tr("SH_DELIVER") + "\n+" + pay, func(): main.deliver_order(order, pc), UI.GREEN, 90, 22)
-		b.custom_minimum_size = Vector2(170, 90)
-		b.add_to_group("tut:deliver")
-		right.add_child(b)
-	else:
-		right.add_child(Kit.pill(pay, "coins", Color("e3f6e9"), UI.MONEY, 22))
-		var late := Game.day > int(order.get("deadline", Game.day))
-		var due := UI.label(tr("SH_DEADLINE").format({"d": int(order.get("deadline", Game.day))}), 17, UI.DANGER if late else UI.MUTED)
-		due.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		right.add_child(due)
-	if not issues.is_empty():
-		col.add_child(_todo(issues))
-	return card
+func _os_button(next: String) -> void:
+	if _os_btn != null and is_instance_valid(_os_btn):
+		_os_btn.queue_free()
+	_os_btn = null
+	if _head.is_empty() or not _has_drive():
+		return
+	var on := next == "os"
+	_os_btn = UI.icon_button("monitor", func():
+		var pc := Game.bench()
+		if not pc.is_empty():
+			main.start_flow("os", pc), UI.GREEN if on else UI.CARD, 80, UI.ink(UI.GREEN) if on else UI.TEXT)
+	_os_btn.add_to_group("tut:os")
+	var box: HBoxContainer = _head.right
+	box.add_child(_os_btn)
+	box.move_child(_os_btn, 0)
 
 
-## "Left to do: ..." under the order; tapping lists everything.
-func _todo(issues: Array) -> Control:
-	var t := tap_card(func(): _todo_list(issues), Color("fff4dc"), 8, 16)
-	t.custom_minimum_size.y = 52
-	var h := UI.hbox(8)
-	t.add_child(h)
-	h.add_child(UI.icon("clipboard-list", UI.WARN.darkened(0.15), 28))
-	var text := tr("SH_LEFT").format({"t": tr(str(issues[0]))})
-	if issues.size() > 1:
-		text += " (+%d)" % (issues.size() - 1)
-	var l := UI.label(text, 18, UI.TEXT, true, UI.font_bold)
+# ---------------------------------------------------------------- callout over the 3D view
+
+func _make_callout(pc: Dictionary, order: Dictionary, issues: Array, ready: bool) -> void:
+	var text := ""
+	var fill := UI.DANGER
+	var icon_name := "triangle-alert"
+	var os_step := false
+	var bad_cat := ""
+	for cat in CATS_GRID:
+		var inst: Dictionary = (pc.parts as Dictionary).get(cat, {})
+		if not inst.is_empty() and inst.get("k", false) and inst.get("b", false):
+			text = "%s: %s" % [UI.cat_name(cat), fault_name(str(inst.get("f", "")))]
+			bad_cat = str(cat)
+			break
+	if text == "" and ready:
+		text = tr("SH_READY")
+		fill = UI.CARD
+		icon_name = "circle-check"
+	elif text == "" and not issues.is_empty():
+		var key := str(issues[0])
+		text = tr(key)
+		if issues.size() > 1:
+			text += " (+%d)" % (issues.size() - 1)
+		os_step = key in OS_ISSUES
+		fill = UI.CARD2 if key == "ISSUE_FIND_FAULT" else UI.DANGER
+		icon_name = "monitor" if os_step else ("search" if key == "ISSUE_FIND_FAULT" else "triangle-alert")
+	if text == "":
+		return
+	var t := tap_card(func():
+		if os_step:
+			main.start_flow("os", pc)
+		elif bad_cat != "":
+			open_slot(bad_cat)
+		elif not issues.is_empty():
+			_todo_list(issues), fill, 0, 22)
+	t.mouse_filter = Control.MOUSE_FILTER_STOP
+	var m := MarginContainer.new()
+	m.add_theme_constant_override("margin_left", 16)
+	m.add_theme_constant_override("margin_right", 16)
+	t.add_child(m)
+	var h := UI.hbox(10)
+	m.add_child(h)
+	var ink: Color = UI.TEXT if fill == UI.CARD else UI.ink(fill)
+	var ic := UI.icon(icon_name, UI.GREEN if icon_name == "circle-check" else ink, 28)
+	h.add_child(ic)
+	var l := UI.label(text, 19, ink, false, UI.font_bold)
+	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	var w := UI.font_bold.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 19).x
+	if w > 590.0:
+		l.clip_text = true
+		l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		l.custom_minimum_size.x = 590
 	h.add_child(l)
-	h.add_child(UI.icon("chevron-right", UI.MUTED, 28))
-	return t
+	t.custom_minimum_size.y = 56
+	_callout = t
+	add_child(t)
+	move_child(t, 0)
+	t.position = Vector2(M, HEAD_H + float(main.tip_height()) + 10.0)
 
 
 func _todo_list(issues: Array) -> void:
 	var lines: Array = []
 	for k in issues:
 		lines.append("• " + tr(str(k)))
-	main.dialog(tr("SH_TODO_T"), "\n".join(lines), [[tr("OK"), func(): pass, UI.ACCENT]], true, "clipboard-list")
+	main.dialog(tr("SH_TODO_T"), "\n".join(lines), [[tr("OK"), func(): pass, UI.GREEN]], true, "clipboard-list")
 
 
-func _actions(pc: Dictionary, issues: Array) -> Control:
-	var row := UI.hbox(8)
-	var needed := {"cables": "ISSUE_CABLES" in issues, "clean": "ISSUE_DIRTY" in issues,
-		"os": "ISSUE_VIRUS" in issues or "ISSUE_DRIVERS" in issues}
-	var list := [["power", "zap", "SH_A_POWER", UI.GOLD, func(): _power(pc)],
-		["test", "activity", "SH_A_TEST", UI.ACCENT, func(): _test(pc)],
-		["clean", "wind", "SH_A_CLEAN", UI.ACCENT2, func(): main.start_flow("clean", pc)],
-		["cables", "cable", "SH_A_CABLES", UI.PURPLE, func(): main.start_flow("cables", pc)],
-		["os", "monitor", "SH_A_OS", UI.GREEN, func(): main.start_flow("os", pc)]]
+# ---------------------------------------------------------------- actions, slots, main button
+
+## The one action that moves the job forward ("" when it is a part or the hand-over).
+func _next_action(pc: Dictionary, issues: Array, ready: bool) -> String:
+	if ready:
+		return ""
+	if "ISSUE_CABLES" in issues:
+		return "cables"
+	if "ISSUE_DIRTY" in issues:
+		return "clean"
+	for cat in pc.parts:
+		var inst: Dictionary = pc.parts[cat]
+		if inst.get("k", false) and inst.get("b", false):
+			return ""
+	if _powered(pc) or not (pc.parts as Dictionary).has("mb"):
+		for k in OS_ISSUES:
+			if k in issues:
+				return "os"
+		return ""
+	return "power"
+
+
+func _actions(pc: Dictionary, next: String) -> Control:
+	var row := UI.hbox(10)
+	var list := [["power", "zap", "SH_A_POWER", func(): _power(pc)],
+		["test", "activity", "SH_A_TEST", func(): _test(pc)],
+		["clean", "wind", "SH_A_CLEAN", func(): main.start_flow("clean", pc)],
+		["cables", "cable", "SH_A_CABLES", func(): main.start_flow("cables", pc)]]
 	for a in list:
-		var t := tap_card(a[4], UI.CARD, 4, 20)
+		var on := str(a[0]) == next
+		var fill: Color = UI.GREEN if on else UI.CARD2
+		var t := tap_card(a[3], fill, 4, 20)
 		t.custom_minimum_size = Vector2(0, 92)
 		t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		var v := UI.vbox(3)
 		v.alignment = BoxContainer.ALIGNMENT_CENTER
 		t.add_child(v)
-		v.add_child(UI.icon(str(a[1]), (a[3] as Color).darkened(0.1), 38))
-		var l := UI.label(tr(str(a[2])), 17, UI.TEXT, false, UI.font_bold)
+		v.add_child(UI.icon(str(a[1]), UI.ink(fill), 36))
+		var l := UI.label(tr(str(a[2])), 18, UI.ink(fill), false, UI.font_bold)
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		l.clip_text = true
 		l.custom_minimum_size.x = 0
 		v.add_child(l)
-		if needed.get(a[0], false):
-			var dot := Control.new()
-			dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			dot.draw.connect(func():
-				var p := Vector2(dot.size.x - 16.0, 16.0)
-				dot.draw_circle(p, 13.0, Color.WHITE)
-				dot.draw_circle(p, 11.0, UI.DANGER)
-				dot.draw_string(UI.font_title, p + Vector2(-3.5, 6.5), "!", HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color.WHITE))
-			t.add_child(dot)
 		t.add_to_group("tut:" + str(a[0]))
 		row.add_child(t)
 	return row
@@ -180,36 +250,84 @@ func _actions(pc: Dictionary, issues: Array) -> Control:
 
 func _slot(pc: Dictionary, cat: String) -> Control:
 	var has: bool = (pc.parts as Dictionary).has(cat)
-	var t := tap_card(func(): open_slot(cat), UI.CARD if has else Color("e4ebf7"), 6, 18)
-	t.custom_minimum_size = Vector2(0, 124)
+	var inst: Dictionary = pc.parts[cat] if has else {}
+	var st: Dictionary = part_state(inst) if has else {}
+	var broken: bool = has and st.mark == "bad"
+	var t := tap_card(func(): open_slot(cat), UI.PLATE if has else UI.CARD, 4, 18)
+	if broken:
+		t.add_theme_stylebox_override("panel", UI.box(UI.PLATE, 18, 4, UI.DANGER, 3))
+	t.custom_minimum_size = Vector2(0, 150)
 	t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	t.add_to_group("tut:slot:" + cat)
-	var v := UI.vbox(2)
+	var v := UI.vbox(0)
 	v.alignment = BoxContainer.ALIGNMENT_CENTER
 	t.add_child(v)
-	var pic: Control
-	if has:
-		var inst: Dictionary = pc.parts[cat]
-		pic = UI.thumb(str(inst.id), 66)
-		var st := part_state(inst)
-		var badge := Control.new()
-		badge.visible = st.text != tr("SH_UNCHECKED")
-		badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		var tex: Texture2D = Icons.tex(str(st.icon), 22)
-		badge.draw.connect(func():
-			var p := Vector2(badge.size.x - 13.0, 13.0)
-			badge.draw_circle(p, 15.0, st.color)
-			if tex:
-				badge.draw_texture_rect(tex, Rect2(p - Vector2(10, 10), Vector2(20, 20)), false, Color.WHITE))
-		t.add_child(badge)
-	else:
-		pic = disc("plus", UI.MUTED, 66)
-	pic.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	v.add_child(pic)
-	var n := UI.label(UI.cat_name(cat), 17, UI.TEXT if has else UI.MUTED, true, UI.font_bold)
+	v.add_child(part_picture(str(inst.id), cat, 104) if has else _plus(104))
+	var n := UI.label(UI.cat_name(cat), 17, UI.TEXT if has else UI.MUTED, false, UI.font_bold)
 	n.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	v.add_child(Kit.clamp_lines(n, 2))
+	n.clip_text = true
+	n.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	n.custom_minimum_size.x = 0
+	v.add_child(n)
+	if has:
+		t.add_child(_dot(str(st.mark)))
 	return t
+
+
+func _plus(sz: int) -> Control:
+	var c := CenterContainer.new()
+	c.custom_minimum_size = Vector2(0, sz)
+	c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	c.add_child(UI.icon("plus", UI.MUTED, 44))
+	return c
+
+
+## Status dot in the corner: the shape says it too (tick, exclamation, question), not only the colour.
+func _dot(mark: String) -> Control:
+	var d := Control.new()
+	d.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var fill: Color = {"bad": UI.DANGER, "ok": UI.GREEN, "warn": UI.WARN, "dirty": UI.WARN, "new": UI.ACCENT}.get(mark, UI.MUTED)
+	var tex: Texture2D = null
+	var name: String = {"bad": "", "ok": "check", "warn": "", "dirty": "wind", "new": "sparkles"}.get(mark, "")
+	if name != "":
+		tex = Icons.tex(name, 36)
+	var glyph: String = {"bad": "!", "warn": "?"}.get(mark, "")
+	var r := 12.0 if mark != "" else 7.0
+	d.draw.connect(func():
+		var p := Vector2(d.size.x - 13.0, 13.0)
+		d.draw_circle(p, r, fill)
+		if tex:
+			d.draw_texture_rect(tex, Rect2(p - Vector2(9, 9), Vector2(18, 18)), false, UI.ink(fill))
+		elif glyph != "":
+			var w := UI.font_bold.get_string_size(glyph, HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x
+			d.draw_string(UI.font_bold, p + Vector2(-w * 0.5, 6.5), glyph, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, UI.ink(fill)))
+	return d
+
+
+func _main_button(pc: Dictionary, order: Dictionary, issues: Array, ready: bool) -> Button:
+	if not order.is_empty():
+		var text := "%s   %s" % [tr("SH_DELIVER"), UI.money(int(order.get("pay", 0)))]
+		if ready:
+			var b := UI.button(text, func(): main.deliver_order(order, pc), UI.GREEN, 88, 28)
+			b.add_to_group("tut:deliver")
+			return b
+		return UI.button(text, func(): _todo_list(issues), UI.CARD2, 88, 26, "lock")
+	var works: bool = Game.post_check(pc).get("ok", false)
+	var price: int = Game.pc_value(pc)
+	if works:
+		return UI.button(tr("SH_SELL_PC").format({"p": UI.money(price)}), func(): _ask_sell_pc(pc), UI.GREEN, 88, 28, "hand-coins")
+	return UI.button(tr("SH_SELL_PC").format({"p": UI.money(price)}),
+		func(): main.toast(tr("SH_SELL_PC_NEEDS"), "warn"), UI.CARD2, 88, 26, "lock")
+
+
+func _ask_sell_pc(pc: Dictionary) -> void:
+	var price: int = Game.pc_value(pc)
+	main.dialog(tr("SH_SELL_PC_Q"), "%s\n%s" % [tr(str(pc.get("name", "PC"))), UI.money(price)],
+		[[tr("SH_SELL_YES"), func():
+			Game.sell_pc(pc)
+			Sfx.play("coin")
+			main.refresh_world()
+			mark_dirty(), UI.GREEN], [tr("CANCEL"), func(): pass, UI.CARD2]], true, "hand-coins")
 
 
 ## Opens the sheet of an installed part or the picker of an empty slot (also used by taps on the 3D model).
@@ -229,31 +347,47 @@ func open_slot(cat: String) -> void:
 # ---------------------------------------------------------------- empty bench
 
 func _build_empty() -> void:
-	body.add_child(Kit.empty_state("wrench", UI.WARN, tr("SH_BENCH_EMPTY"), tr("SH_BENCH_EMPTY_D")))
+	var head := UI.hbox(12)
+	head.add_child(disc("wrench", UI.TEXT, 64))
+	var hv := UI.vbox(2)
+	hv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	hv.alignment = BoxContainer.ALIGNMENT_CENTER
+	hv.add_child(wrap_label(tr("SH_BENCH_EMPTY"), 24, UI.TEXT, true))
+	hv.add_child(wrap_label(tr("SH_BENCH_EMPTY_D"), 18, UI.MUTED))
+	head.add_child(hv)
+	body.add_child(head)
+	var first := true
 	for p in Game.pcs:
 		var pc: Dictionary = p
 		var order := _order_of(pc)
 		var t := tap_card(func():
 			Game.put_on_bench(pc)
 			Sfx.play("snap")
-			main.refresh_world(), UI.CARD, 12, 22)
-		t.add_to_group("tut:tobench")
+			main.refresh_world(), UI.CARD, 10, 22)
 		var h := UI.hbox(12)
 		t.add_child(h)
-		h.add_child(disc("pc-case", UI.ACCENT_B, 68))
+		var case_part: Dictionary = (pc.parts as Dictionary).get("case", {})
+		var pic := part_picture(str(case_part.get("id", "")), "case", 96) if not case_part.is_empty() else _plus(96)
+		pic.custom_minimum_size.x = 96
+		h.add_child(pic)
 		var v := UI.vbox(2)
 		v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		v.alignment = BoxContainer.ALIGNMENT_CENTER
 		h.add_child(v)
 		var name := who(str(order.client)) if not order.is_empty() else tr(str(pc.get("name", "PC")))
 		v.add_child(wrap_label(name, 21, UI.TEXT, true))
-		v.add_child(wrap_label(Game.order_symptom(order) if not order.is_empty() else tr("SH_OWN_BUILD"), 17, UI.MUTED))
-		h.add_child(UI.badge(tr("SH_TO_BENCH"), UI.GREEN, 18, "arrow-right"))
+		v.add_child(Kit.clamp_lines(wrap_label(Game.order_symptom(order) if not order.is_empty() else tr("SH_OWN_BUILD"), 17, UI.MUTED), 2))
+		var go := disc("arrow-right", UI.ink(UI.GREEN) if first else UI.TEXT, 64)
+		if first:
+			go.add_theme_stylebox_override("panel", UI.box(UI.GREEN, 20, 0))
+			t.add_to_group("tut:tobench")
+		h.add_child(go)
 		body.add_child(t)
+		first = false
 	var build_btn := UI.button(tr("SH_NEW_BUILD"), func():
 		Game.start_build()
 		main.refresh_world()
-		mark_dirty(), UI.ACCENT, 88, 24, "hammer")
+		mark_dirty(), UI.GREEN if Game.pcs.is_empty() else UI.CARD2, 88, 24, "hammer")
 	build_btn.add_to_group("tut:newbuild")
 	body.add_child(build_btn)
 
@@ -288,23 +422,21 @@ func _power(pc: Dictionary) -> void:
 
 
 func _result_sheet(icon_name: String, color: Color, head: String, text: String, offer_test: bool) -> void:
-	Kit.close_sheet(sheet)
-	sheet = Kit.sheet(self)
-	var v: VBoxContainer = sheet.box
+	var v := new_sheet()
 	v.add_child(UI.hero_icon(icon_name, color, 110))
 	var t := Kit.section(head, 30)
 	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	v.add_child(t)
-	var l := UI.label(text, 21, UI.TEXT, true)
+	var l := UI.label(text, 21, UI.MUTED, true)
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	v.add_child(l)
 	var pc := Game.bench()
 	var order := _order_of(pc)
 	var ready := not order.is_empty() and Game.can_deliver(order, pc)
 	if ready:
-		var d := UI.button(tr("SH_DELIVER") + " +" + UI.money(int(order.get("pay", 0))), func():
+		var d := UI.button("%s   %s" % [tr("SH_DELIVER"), UI.money(int(order.get("pay", 0)))], func():
 			Kit.close_sheet(sheet)
-			main.deliver_order(order, pc), UI.GREEN, 96, 26, "hand-coins")
+			main.deliver_order(order, pc), UI.GREEN, 96, 28)
 		d.add_to_group("tut:deliver")
 		v.add_child(d)
 	if offer_test:
@@ -312,10 +444,10 @@ func _result_sheet(icon_name: String, color: Color, head: String, text: String, 
 			Kit.close_sheet(sheet)
 			var now := Game.bench()
 			if not now.is_empty():
-				_test(now), UI.ACCENT, 88, 24, "activity")
+				_test(now), UI.CARD2, 88, 24, "activity")
 		tb.add_to_group("tut:test")
 		v.add_child(tb)
-	var okb := UI.button(tr("OK"), func(): Kit.close_sheet(sheet), UI.CARD2 if offer_test or ready else UI.GREEN, 88, 24)
+	var okb := UI.button(tr("OK"), func(): Kit.close_sheet(sheet), UI.CARD2 if ready else UI.GREEN, 88, 24)
 	okb.add_to_group("tut:ok")
 	v.add_child(okb)
 
@@ -328,19 +460,15 @@ func _test(pc: Dictionary) -> void:
 		return
 	var r: Dictionary = Game.run_bench(pc)
 	(main.shell.powered as Dictionary)[int(pc.uid)] = main.tutorial_sig(pc)
-	Kit.close_sheet(sheet)
-	sheet = Kit.sheet(self)
-	var v: VBoxContainer = sheet.box
-	var ok: bool = r.get("ok", true) and not r.get("throttle", false)
-	v.add_child(UI.hero_icon("gauge", UI.GREEN if ok else UI.DANGER, 96))
+	var v := new_sheet()
 	var head := Kit.section(tr("SH_TEST_T"), 28)
 	head.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	v.add_child(head)
-	var score := UI.title(str(int(r.get("score", 0))), 52, UI.ACCENT_B)
+	var score := UI.title(str(int(r.get("score", 0))), 60, UI.TEXT)
 	score.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	v.add_child(score)
 	var card := UI.card(UI.CARD, 14, 22)
-	var cv := UI.vbox(8)
+	var cv := UI.vbox(10)
 	card.add_child(cv)
 	for row in [["SH_T_FPS", "%d" % int(r.get("fps", 0)), -1.0],
 			["SH_T_CPU", "%d °C" % int(r.get("temp", 0)), float(r.get("temp", 0)) / 100.0],
@@ -351,7 +479,7 @@ func _test(pc: Dictionary) -> void:
 		h.add_child(nm)
 		var val: float = row[2]
 		if val > 0.0:
-			var bar := UI.bar(val, UI.DANGER if val >= 0.9 else (UI.WARN if val > 0.75 else UI.GREEN), 14)
+			var bar := UI.bar(val, UI.DANGER if val >= 0.9 else (UI.WARN if val > 0.75 else UI.ACCENT), 14)
 			bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 			h.add_child(bar)

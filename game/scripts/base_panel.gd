@@ -1,15 +1,17 @@
 class_name BasePanel
 extends Control
 ## Base of every menu panel (bench, storage, upgrades, phone, settings, map).
-## A panel overrides title() (i18n key), accent(), watch() (Game signals) and build(). build() fills `body`
-## (scrolling) and may put fixed tabs into `top`; the frame is made once, the content is rebuilt when a
-## watched signal fires. Also home of the widgets all panels share (money pill, part rows, part sheet...).
-## Public: main, arg, body, scroller, top, sheet, mark_dirty(), rebuild(), tabs(), empty_note(),
+## A panel overrides title() (i18n key or plain text), subtitle(), watch() (Game signals) and build(). build()
+## fills `body` (scrolling) and may put fixed tabs into `top`; the frame is made once, the content is rebuilt
+## when a watched signal fires. Also home of the widgets all panels share (money pill, part rows, part sheet).
+## Public: main, arg, body, scroller, top, sheet, tip_slot, mark_dirty(), rebuild(), tabs(), empty_note(),
 ## handle_back(), show_part(inst, pc), show_picker(pc, cat).
+## Colours and style boxes come from UI only (the theme is owned by ui.gd).
 
 const Kit := preload("res://scripts/screens/screen_kit.gd")
 const M := 14
-const DOCK_H := 136.0
+const DOCK_H := 112.0
+const HEAD_H := 108.0
 
 var main: Control
 var arg: Variant = null
@@ -17,8 +19,9 @@ var body: VBoxContainer
 var scroller: ScrollContainer
 var top: VBoxContainer
 var sheet: Dictionary = {}
+## Room kept free for the tutorial card, so it never covers anything.
+var tip_slot: Control
 var _head: Dictionary = {}
-var _title_label: Label
 var _money_label: Label
 var _money_seen := -999999999
 var _dirty := false
@@ -57,7 +60,12 @@ func is_sheet() -> bool:
 
 
 func sheet_height() -> float:
-	return 700.0
+	return 560.0
+
+
+## Width taken by the header's right side (money, plus buttons a panel adds there).
+func head_right_w() -> float:
+	return 140.0
 
 
 ## Android back / header back button. Return true when the panel used it itself.
@@ -82,6 +90,40 @@ func _ready() -> void:
 	build()
 
 
+## [back] title / subtitle ... money
+func _make_header() -> Control:
+	var m := MarginContainer.new()
+	for k in ["margin_left", "margin_right", "margin_top", "margin_bottom"]:
+		m.add_theme_constant_override(k, M)
+	m.custom_minimum_size.y = HEAD_H
+	var h := UI.hbox(14)
+	m.add_child(h)
+	var back := UI.icon_button("arrow-left", func(): _back(), UI.CARD, 80, UI.TEXT)
+	back.add_to_group("tut:back")
+	h.add_child(back)
+	var v := UI.vbox(0)
+	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	v.alignment = BoxContainer.ALIGNMENT_CENTER
+	h.add_child(v)
+	var t := UI.title("", 30)
+	t.clip_text = true
+	v.add_child(t)
+	var s := UI.label("", 18, UI.MUTED, true)
+	Kit.clamp_lines(s, 2)
+	v.add_child(s)
+	var right := UI.hbox(10)
+	right.alignment = BoxContainer.ALIGNMENT_END
+	right.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	h.add_child(right)
+	var pill := money_pill(Game.money)
+	_money_label = pill.get_meta("label")
+	_money_seen = Game.money
+	right.add_child(pill)
+	_head = {"title": t, "sub": s, "right": right, "back": back}
+	_head_text()
+	return m
+
+
 func _frame_full() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	var bg := ColorRect.new()
@@ -93,24 +135,17 @@ func _frame_full() -> void:
 	col.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	col.offset_bottom = -DOCK_H if with_dock() else 0.0
 	add_child(col)
-	var c := accent()
-	_head = Kit.header(c.lightened(0.08), Kit.deep(c, 0.46), func(): _back())
-	(_head.back as Control).add_to_group("tut:back")
-	col.add_child(_head.node)
-	var pill := money_pill(Game.money)
-	_money_label = pill.get_meta("label")
-	_money_seen = Game.money
-	(_head.right as VBoxContainer).add_child(pill)
-	_title_label = _head.title
-	_head_text()
+	col.add_child(_make_header())
+	tip_slot = Control.new()
+	tip_slot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	col.add_child(tip_slot)
 	var tm := MarginContainer.new()
 	tm.add_theme_constant_override("margin_left", M)
 	tm.add_theme_constant_override("margin_right", M)
-	tm.add_theme_constant_override("margin_top", 10)
 	col.add_child(tm)
 	top = UI.vbox(8)
 	tm.add_child(top)
-	var pg := Kit.page(24, 12)
+	var pg := Kit.page(24, 10)
 	scroller = pg[0]
 	body = pg[1]
 	col.add_child(scroller)
@@ -118,39 +153,26 @@ func _frame_full() -> void:
 
 func _frame_sheet() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var bar := UI.hbox(12)
+	var bar := ColorRect.new()
+	bar.color = UI.BG
 	bar.set_anchors_preset(Control.PRESET_TOP_WIDE)
-	bar.offset_left = M
-	bar.offset_right = -M
-	bar.offset_top = M
+	bar.offset_bottom = HEAD_H
 	add_child(bar)
-	var back := UI.icon_button("arrow-left", func(): _back(), UI.CARD, 80, UI.TEXT)
-	back.add_to_group("tut:back")
-	bar.add_child(back)
-	var tp := PanelContainer.new()
-	tp.add_theme_stylebox_override("panel", UI.shadow_box(UI.CARD, 30, 14, 3))
-	tp.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	tp.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_title_label = UI.title(tr(title()), 26)
-	tp.add_child(_title_label)
-	bar.add_child(tp)
-	var sp := UI.spacer()
-	bar.add_child(sp)
-	var pill := money_pill(Game.money)
-	pill.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	_money_label = pill.get_meta("label")
-	_money_seen = Game.money
-	bar.add_child(pill)
+	var head := _make_header()
+	head.set_anchors_preset(Control.PRESET_TOP_WIDE)
+	add_child(head)
+	tip_slot = Control.new()
+	tip_slot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tip_slot.set_anchors_preset(Control.PRESET_TOP_WIDE)
+	tip_slot.offset_top = HEAD_H
+	tip_slot.offset_bottom = HEAD_H
+	add_child(tip_slot)
 	var panel := PanelContainer.new()
-	var sb := UI.box(UI.PANEL, 34, 0)
+	var sb := UI.box(UI.PANEL, 30, 0)
 	sb.corner_radius_bottom_left = 0
 	sb.corner_radius_bottom_right = 0
-	sb.content_margin_left = 0
-	sb.content_margin_right = 0
-	sb.content_margin_top = 12
-	sb.content_margin_bottom = 0
-	sb.shadow_color = Color(0.06, 0.1, 0.22, 0.22)
-	sb.shadow_size = 14
+	sb.content_margin_top = 14
+	sb.content_margin_bottom = 16
 	panel.add_theme_stylebox_override("panel", sb)
 	panel.anchor_left = 0.0
 	panel.anchor_right = 1.0
@@ -167,15 +189,30 @@ func _frame_sheet() -> void:
 	col.add_child(tm)
 	top = UI.vbox(8)
 	tm.add_child(top)
-	var pg := Kit.page(16, 10)
-	scroller = pg[0]
-	body = pg[1]
+	scroller = UI.scroll()
+	scroller.scroll_deadzone = 24
 	col.add_child(scroller)
+	var bm := MarginContainer.new()
+	bm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	bm.add_theme_constant_override("margin_left", M)
+	bm.add_theme_constant_override("margin_right", M)
+	scroller.add_child(bm)
+	body = UI.vbox(10)
+	body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	bm.add_child(body)
 
 
 func _head_text() -> void:
 	if not _head.is_empty():
-		Kit.set_header(_head, tr(title()), subtitle(), 150.0)
+		Kit.set_header(_head, tr(title()), subtitle(), head_right_w())
+
+
+## A fresh bottom sheet (closes the open one); returns its content box.
+func new_sheet() -> VBoxContainer:
+	Kit.close_sheet(sheet)
+	sheet = Kit.sheet(self)
+	(sheet.dim as ColorRect).color = Color(UI.DARK, 0.72)
+	return sheet.box
 
 
 func _back() -> void:
@@ -207,23 +244,29 @@ func _process(_d: float) -> void:
 		_money_seen = Game.money
 		_money_label.text = UI.money(Game.money)
 		UI.bump(_money_label.get_parent().get_parent(), 0.12)
+	if tip_slot and main and main.has_method("tip_height"):
+		var h: float = main.tip_height()
+		if is_sheet():
+			tip_slot.offset_bottom = HEAD_H + h
+		elif absf(tip_slot.custom_minimum_size.y - h) > 0.5:
+			tip_slot.custom_minimum_size.y = h
 
 
 # ---------------------------------------------------------------- tabs and empty states
 
-## names: Array of [i18n key, icon]. The selected tab is filled with the accent colour.
+## names: Array of [i18n key, icon]. The selected tab is filled with the light accent.
 func tabs(names: Array, current: int, cb: Callable) -> HBoxContainer:
 	var row := UI.hbox(8)
 	for i in names.size():
 		var on := i == current
-		var t := tap_card(Callable(), accent() if on else UI.CARD, 6, 18)
-		t.custom_minimum_size = Vector2(0, 84)
+		var t := tap_card(Callable(), UI.ACCENT if on else UI.CARD, 6, 20)
+		t.custom_minimum_size = Vector2(0, 80)
 		t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		var v := UI.vbox(2)
 		v.alignment = BoxContainer.ALIGNMENT_CENTER
 		t.add_child(v)
-		var col := UI.ON_DARK if on else UI.MUTED
-		v.add_child(UI.icon(str(names[i][1]), col, 34))
+		var col: Color = UI.ink(UI.ACCENT) if on else UI.MUTED
+		v.add_child(UI.icon(str(names[i][1]), col, 30))
 		var l := UI.label(tr(str(names[i][0])), 17, col, false, UI.font_bold)
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		l.clip_text = true
@@ -237,21 +280,59 @@ func tabs(names: Array, current: int, cb: Callable) -> HBoxContainer:
 	return row
 
 
+## A horizontal row of filter chips. items: [[id, text]]; `current` is selected.
+func chips(items: Array, current: String, cb: Callable) -> Control:
+	var sc := UI.hscroll()
+	sc.custom_minimum_size.y = 80
+	var row := UI.hbox(10)
+	sc.add_child(row)
+	for it in items:
+		var id := str(it[0])
+		var on := id == current
+		var t := tap_card(func(): cb.call(id), UI.ACCENT if on else UI.CARD, 0, 22)
+		t.custom_minimum_size = Vector2(96, 80)
+		t.add_to_group("tut:chip:" + id)
+		var m := MarginContainer.new()
+		m.add_theme_constant_override("margin_left", 20)
+		m.add_theme_constant_override("margin_right", 20)
+		t.add_child(m)
+		var l := UI.label(str(it[1]), 20, UI.ink(UI.ACCENT) if on else UI.TEXT, false, UI.font_bold)
+		l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		m.add_child(l)
+		row.add_child(t)
+	return sc
+
+
 func empty_note(key: String, icon_name := "package-open", sub_key := "") -> Control:
-	var c := Kit.empty_state(icon_name, accent(), tr(key), tr(sub_key) if sub_key != "" else "")
+	var c := Kit.empty_state(icon_name, UI.MUTED, tr(key), tr(sub_key) if sub_key != "" else "")
 	body.add_child(c)
 	return c
 
 
 # ---------------------------------------------------------------- shared widgets
 
-static func money_pill(n: int, sz := 22) -> PanelContainer:
-	return Kit.pill(UI.money(n), "coins", UI.CARD, UI.MONEY, sz)
+static func money_pill(n: int, sz := 26) -> PanelContainer:
+	var p := PanelContainer.new()
+	var sb := UI.box(UI.CARD, 24, 0)
+	sb.content_margin_left = 18
+	sb.content_margin_right = 18
+	sb.content_margin_top = 14
+	sb.content_margin_bottom = 14
+	p.add_theme_stylebox_override("panel", sb)
+	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	p.size_flags_horizontal = Control.SIZE_SHRINK_END
+	var h := UI.hbox(0)
+	p.add_child(h)
+	var l := UI.label(UI.money(n), sz, UI.MONEY, false, UI.font_bold)
+	h.add_child(l)
+	p.set_meta("label", l)
+	return p
 
 
 static func tap_card(cb: Callable, color := UI.CARD, pad := 12, radius := 22) -> Kit.TapCard:
 	var c := Kit.TapCard.new()
-	c.add_theme_stylebox_override("panel", UI.shadow_box(color, radius, pad, 3))
+	c.add_theme_stylebox_override("panel", UI.box(color, radius, pad))
 	if cb.is_valid():
 		c.tapped.connect(cb)
 	return c
@@ -264,23 +345,56 @@ static func wrap_label(text: String, sz := 19, color := UI.TEXT, bold := false) 
 
 ## A thin, bold section header.
 static func section(text: String) -> Label:
-	var l := Kit.section(text, 24)
-	return l
+	return Kit.section(text, 24)
 
 
-static func disc(icon_name: String, color: Color, sz := 72) -> PanelContainer:
-	return Kit.disc(icon_name, color, sz)
+## Icon on a neutral rounded square (actions and navigation only; parts use UI.thumb).
+static func disc(icon_name: String, color := UI.TEXT, sz := 72) -> PanelContainer:
+	var p := PanelContainer.new()
+	p.add_theme_stylebox_override("panel", UI.box(UI.CARD2, int(sz * 0.28), 0))
+	p.custom_minimum_size = Vector2(sz, sz)
+	p.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	p.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	p.add_child(UI.icon(icon_name, color, int(sz * 0.52)))
+	return p
+
+
+## The render of a part on its own (no plate), or its category icon when there is none.
+static func part_picture(id: String, cat: String, sz: int) -> Control:
+	var path: String = PartModels.thumb(id) if id != "" else ""
+	if path == "":
+		var c := CenterContainer.new()
+		c.custom_minimum_size = Vector2(0, sz)
+		c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		c.add_child(UI.icon(str(UI.CAT_ICONS.get(cat, "package-open")), UI.CAT_COLORS.get(cat, UI.MUTED), int(sz * 0.55)))
+		return c
+	var r := TextureRect.new()
+	r.texture = load(path)
+	r.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	r.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	r.custom_minimum_size = Vector2(0, sz)
+	r.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return r
+
+
+## A lime price button (prices are the one thing besides the main action that may be lime).
+static func price_button(price: int, cb: Callable, width := 132) -> Button:
+	var b := UI.button(UI.money(price), cb, UI.GREEN, 80, 23)
+	b.custom_minimum_size = Vector2(width, 80)
+	b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	return b
 
 
 static func client_color(o: Dictionary) -> Color:
-	return Color.from_hsv(fposmod(float(o.get("hue", 0.58)), 1.0), 0.6, 0.78)
+	return Color.from_hsv(fposmod(float(o.get("hue", 0.58)), 1.0), 0.55, 0.72)
 
 
 static func name_color(client: String) -> Color:
 	var hue := float(hash(client)) * 0.000137
 	if Data.CLIENTS.has(client):
 		hue = float(Data.CLIENTS[client].hue)
-	return Color.from_hsv(fposmod(hue, 1.0), 0.6, 0.78)
+	return Color.from_hsv(fposmod(hue, 1.0), 0.55, 0.72)
 
 
 ## Clients are ids that double as translation keys (NM_GALYA).
@@ -322,7 +436,7 @@ static func order_icon(type: String) -> String:
 
 
 static func stars_row(n: int, sz := 26, of := 5) -> HBoxContainer:
-	return Kit.stars(n, sz, of)
+	return Kit.stars(n, sz, of, Color(UI.TEXT, 0.16))
 
 
 ## Translated text of a phone message; values of args that are i18n keys are translated too.
@@ -340,29 +454,29 @@ static func msg_text(m: Dictionary) -> String:
 	return t
 
 
-## What the player knows about a part: {text, color, icon}. An unchecked broken part looks like any other.
+## What the player knows about a part: {text, color, icon, mark}. An unchecked broken part looks like any other.
 static func part_state(inst: Dictionary) -> Dictionary:
 	var known: bool = inst.get("k", false)
 	var broken: bool = inst.get("b", false)
 	var f: String = inst.get("f", "")
 	if known and broken:
-		return {"text": fault_name(f), "color": UI.DANGER, "icon": "triangle-alert"}
+		return {"text": fault_name(f), "color": UI.DANGER, "icon": "triangle-alert", "mark": "bad"}
 	if known:
-		return {"text": String(TranslationServer.translate("TESTED_OK")), "color": UI.GREEN, "icon": "circle-check"}
+		return {"text": String(TranslationServer.translate("TESTED_OK")), "color": UI.GREEN, "icon": "circle-check", "mark": "ok"}
 	if inst.get("sus", false):
-		return {"text": String(TranslationServer.translate("SUSPECT")), "color": UI.WARN, "icon": "circle-help"}
+		return {"text": String(TranslationServer.translate("SUSPECT")), "color": UI.WARN, "icon": "circle-help", "mark": "warn"}
 	if float(inst.get("d", 0.0)) > 0.3:
-		return {"text": String(TranslationServer.translate("DIRTY")), "color": UI.WARN, "icon": "wind"}
+		return {"text": String(TranslationServer.translate("DIRTY")), "color": UI.WARN, "icon": "wind", "mark": "dirty"}
 	if int(inst.get("c", 100)) >= 99:
-		return {"text": String(TranslationServer.translate("SH_NEW")), "color": UI.ACCENT, "icon": "sparkles"}
-	return {"text": String(TranslationServer.translate("SH_UNCHECKED")), "color": UI.MUTED, "icon": "circle-help"}
+		return {"text": String(TranslationServer.translate("SH_NEW")), "color": UI.ACCENT, "icon": "sparkles", "mark": "new"}
+	return {"text": String(TranslationServer.translate("SH_UNCHECKED")), "color": UI.MUTED, "icon": "circle-help", "mark": ""}
 
 
 ## Small icon + word, for one status line.
 static func state_line(st: Dictionary, sz := 17) -> HBoxContainer:
 	var h := UI.hbox(6)
 	h.add_child(UI.icon(str(st.icon), st.color, sz + 3))
-	var l := UI.label(str(st.text), sz, (st.color as Color).darkened(0.2), false, UI.font_bold)
+	var l := UI.label(str(st.text), sz, st.color, false, UI.font_bold)
 	l.clip_text = true
 	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	l.custom_minimum_size.x = 0
@@ -372,11 +486,11 @@ static func state_line(st: Dictionary, sz := 17) -> HBoxContainer:
 
 static func cond_row(c: int, sz := 18) -> HBoxContainer:
 	var h := UI.hbox(10)
-	var bar := UI.bar(c / 100.0, UI.cond_color(c), 14)
+	var bar := UI.bar(c / 100.0, UI.cond_color(c), 12)
 	bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	h.add_child(bar)
-	h.add_child(UI.label("%d%%" % c, sz, UI.cond_color(c).darkened(0.2), false, UI.font_bold))
+	h.add_child(UI.label("%d%%" % c, sz, UI.cond_color(c), false, UI.font_bold))
 	return h
 
 
@@ -385,7 +499,7 @@ static func part_row(inst: Dictionary, right: Control, cb: Callable) -> Control:
 	var t := tap_card(cb, UI.CARD, 10, 20)
 	var h := UI.hbox(12)
 	t.add_child(h)
-	h.add_child(UI.thumb(str(inst.id), 84))
+	h.add_child(UI.thumb(str(inst.id), 100))
 	var v := UI.vbox(3)
 	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	v.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -424,19 +538,16 @@ static func done_flags(cat: String) -> Dictionary:
 
 ## Details of one part with its actions. `pc` non-empty means the part is installed in that computer.
 func show_part(inst: Dictionary, pc: Dictionary = {}) -> void:
-	Kit.close_sheet(sheet)
-	sheet = Kit.sheet(self)
-	var v: VBoxContainer = sheet.box
+	var v := new_sheet()
 	var cat: String = Game.part(inst).get("cat", "case")
 	var head := UI.hbox(14)
-	head.add_child(UI.thumb(str(inst.id), 120))
+	head.add_child(UI.thumb(str(inst.id), 150))
 	var hv := UI.vbox(2)
 	hv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	hv.alignment = BoxContainer.ALIGNMENT_CENTER
 	head.add_child(hv)
 	hv.add_child(UI.label(UI.cat_name(cat), 18, UI.MUTED, false, UI.font_bold))
-	var n := Kit.section(Data.short_name(str(inst.id)), 26)
-	hv.add_child(n)
+	hv.add_child(Kit.section(Data.short_name(str(inst.id)), 26))
 	var sp: String = Data.spec(str(inst.id))
 	if sp != "":
 		hv.add_child(wrap_label(sp, 18, UI.MUTED))
@@ -444,13 +555,9 @@ func show_part(inst: Dictionary, pc: Dictionary = {}) -> void:
 	var card := UI.card(UI.CARD, 14, 20)
 	var cv := UI.vbox(8)
 	card.add_child(cv)
-	var top_row := UI.hbox(8)
-	top_row.add_child(UI.label(tr("COND"), 18, UI.MUTED, false, UI.font_bold))
-	cv.add_child(top_row)
+	cv.add_child(UI.label(tr("COND"), 18, UI.MUTED, false, UI.font_bold))
 	cv.add_child(cond_row(int(inst.get("c", 100))))
-	var st := part_state(inst)
-	var line := state_line(st, 19)
-	cv.add_child(line)
+	cv.add_child(state_line(part_state(inst), 19))
 	if (cat == "gpu" or cat == "psu") and (inst.get("seen", false) or inst.get("k", false)) and int(inst.get("s", -1)) >= 0:
 		cv.add_child(UI.seal_badge(inst))
 	v.add_child(card)
@@ -466,25 +573,38 @@ func show_part(inst: Dictionary, pc: Dictionary = {}) -> void:
 		if group != "":
 			b.add_to_group("tut:" + group)
 		grid.add_child(b)
-	add.call(UI.button(tr("SH_INSPECT"), func(): _inspect(inst, pc), UI.ACCENT, 88, 22, "eye"), "inspect")
-	if not (Data.REPAIR_METHODS.get(cat, []) as Array).is_empty():
-		add.call(UI.button(tr("SH_REPAIR"), func(): _repair(inst), UI.PURPLE, 88, 22, "microscope"), "repair")
-	add.call(UI.button(tr("SH_TEST_PART"), func(): _test_part(inst, pc), UI.CARD, 88, 22, "activity"), "testpart")
+	# one lime button: the step that moves this part forward
+	var broken_known: bool = inst.get("k", false) and inst.get("b", false)
+	var can_repair := not (Data.REPAIR_METHODS.get(cat, []) as Array).is_empty()
+	var installable := false
+	var bench := Game.bench()
+	if pc.is_empty() and not bench.is_empty():
+		installable = not (bench.parts as Dictionary).has(cat) and Game.fit_error(bench, inst) == ""
+	add.call(UI.button(tr("SH_INSPECT"), func(): _inspect(inst, pc), UI.GREEN if not broken_known and not installable else UI.CARD2, 88, 22, "eye"), "inspect")
+	if can_repair:
+		add.call(UI.button(tr("SH_REPAIR"), func(): _repair(inst), UI.GREEN if broken_known else UI.CARD2, 88, 22, "microscope"), "repair")
+	add.call(UI.button(tr("SH_TEST_PART"), func(): _test_part(inst, pc), UI.CARD2, 88, 22, "activity"), "testpart")
 	if not pc.is_empty():
-		add.call(UI.button(tr("SH_REMOVE"), func(): _remove(pc, cat), UI.CARD, 88, 22, "package-open"), "remove")
-		add.call(UI.button(tr("SH_REPLACE"), func(): _replace(pc, cat), UI.CARD, 88, 22, "refresh-cw"), "replace")
+		add.call(UI.button(tr("SH_REMOVE"), func(): _remove(pc, cat), UI.CARD2, 88, 22, "package-open"), "remove")
+		add.call(UI.button(tr("SH_REPLACE"), func(): _replace(pc, cat), UI.CARD2, 88, 22, "refresh-cw"), "replace")
+		if cat == "sto":
+			add.call(UI.button(tr("SH_A_OS"), func():
+				Kit.close_sheet(sheet)
+				main.start_flow("os", pc), UI.CARD2, 88, 22, "monitor"), "os")
+		elif cat == "cool":
+			add.call(UI.button(tr("SH_REPASTE"), func():
+				Kit.close_sheet(sheet)
+				main.start_flow("repaste", pc), UI.CARD2, 88, 22, "pipette"), "repaste")
 	else:
-		var bench := Game.bench()
-		if not bench.is_empty() and not (bench.parts as Dictionary).has(cat) and Game.fit_error(bench, inst) == "":
+		if installable:
 			add.call(UI.button(tr("SH_INSTALL"), func(): _install(bench, inst, cat), UI.GREEN, 88, 22, "check"), "install")
 		if is_clients(inst):
-			v.add_child(state_line({"text": tr("SH_CLIENT_PART"), "color": UI.ACCENT_B, "icon": "handshake"}, 18))
+			v.add_child(state_line({"text": tr("SH_CLIENT_PART"), "color": UI.WARN, "icon": "handshake"}, 18))
 		else:
 			if cat == "gpu" and Game.tools.has("hotair"):
-				add.call(UI.button(tr("SH_SALVAGE"), func(): _ask_salvage(inst), UI.CARD, 88, 20, "cpu"), "")
-			var price := sell_price(inst)
-			add.call(UI.button(tr("SH_SELL").format({"p": UI.money(price)}), func(): _ask_sell(inst), UI.CARD, 88, 20, "hand-coins"), "")
-	v.add_child(UI.button(tr("CLOSE"), func(): Kit.close_sheet(sheet), UI.CARD2, 80, 22))
+				add.call(UI.button(tr("SH_SALVAGE"), func(): _ask_salvage(inst), UI.CARD2, 88, 20, "cpu"), "")
+			add.call(UI.button(tr("SH_SELL").format({"p": UI.money(sell_price(inst))}), func(): _ask_sell(inst), UI.CARD2, 88, 20, "hand-coins"), "")
+	v.add_child(UI.button(tr("CLOSE"), func(): Kit.close_sheet(sheet), UI.CARD, 80, 22))
 
 
 func _inspect(inst: Dictionary, pc: Dictionary) -> void:
@@ -500,7 +620,7 @@ func _inspect(inst: Dictionary, pc: Dictionary) -> void:
 		var text: String = fault_name(f) if f != "" else tr("SH_INSPECT_CLEAN")
 		if (cat == "gpu" or cat == "psu") and int(inst.get("s", -1)) >= 0:
 			text += "\n" + (tr("SEAL_OK") if int(inst.get("s", -1)) == 1 else tr("SEAL_BROKEN"))
-		main.dialog(Data.short_name(str(inst.id)), text, [[tr("OK"), func(): show_part(inst, pc), UI.ACCENT]],
+		main.dialog(Data.short_name(str(inst.id)), text, [[tr("OK"), func(): show_part(inst, pc), UI.GREEN]],
 			true, "triangle-alert" if f != "" else "scan-eye")
 
 
@@ -600,9 +720,7 @@ func _install(pc: Dictionary, inst: Dictionary, cat: String) -> void:
 
 ## Parts from storage that could go into the slot `cat` of `pc`.
 func show_picker(pc: Dictionary, cat: String) -> void:
-	Kit.close_sheet(sheet)
-	sheet = Kit.sheet(self)
-	var v: VBoxContainer = sheet.box
+	var v := new_sheet()
 	v.add_child(Kit.section(tr("SH_PICK").format({"c": UI.cat_name(cat)}), 26))
 	var list: Array = []
 	for i in Game.inventory:
@@ -610,25 +728,28 @@ func show_picker(pc: Dictionary, cat: String) -> void:
 			list.append(i)
 	list.sort_custom(func(a, b): return _pick_rank(a, pc) > _pick_rank(b, pc))
 	if list.is_empty():
-		v.add_child(Kit.empty_state(UI.CAT_ICONS[cat], UI.CAT_COLORS[cat], tr("SH_PICK_EMPTY"), tr("SH_PICK_EMPTY_D")))
+		v.add_child(Kit.empty_state(UI.CAT_ICONS[cat], UI.MUTED, tr("SH_PICK_EMPTY"), tr("SH_PICK_EMPTY_D")))
 	else:
 		var sc := UI.scroll()
 		sc.scroll_deadzone = 24
-		sc.custom_minimum_size.y = minf(560.0, list.size() * 122.0 + 8.0)
+		sc.custom_minimum_size.y = minf(560.0, list.size() * 134.0 + 8.0)
 		sc.size_flags_vertical = Control.SIZE_FILL
 		var lv := UI.vbox(10)
 		lv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		sc.add_child(lv)
 		v.add_child(sc)
+		var recommended := false
 		for i in list:
 			var inst: Dictionary = i
 			var err: String = Game.fit_error(pc, inst)
 			var right: Control
 			var known_dud: bool = inst.get("k", false) and inst.get("b", false)
 			if err == "":
-				right = UI.button(tr("SH_INSTALL"), func(): _install(pc, inst, cat), UI.CARD2 if known_dud else UI.GREEN, 80, 20)
+				var best := not recommended and not known_dud
+				right = UI.button(tr("SH_INSTALL"), func(): _install(pc, inst, cat), UI.GREEN if best else UI.CARD2, 80, 20)
 				right.custom_minimum_size = Vector2(150, 80)
-				if lv.get_child_count() == 0 and not inst.get("b", false):
+				if best:
+					recommended = true
 					right.add_to_group("tut:install")
 			else:
 				var e := wrap_label(tr(err), 17, UI.DANGER, true)
@@ -639,16 +760,16 @@ func show_picker(pc: Dictionary, cat: String) -> void:
 			if _was_in(inst, pc):
 				var note := UI.hbox(6)
 				note.add_child(UI.icon("package-open", UI.WARN, 20))
-				note.add_child(UI.label(tr("SH_FROM_THIS_PC"), 17, UI.WARN.darkened(0.25), false, UI.font_bold))
+				note.add_child(UI.label(tr("SH_FROM_THIS_PC"), 17, UI.WARN, false, UI.font_bold))
 				(row.get_child(0).get_child(1) as VBoxContainer).add_child(note)
 			lv.add_child(row)
 	var shop := UI.button(tr("SH_BUY_IN_SHOP"), func():
 		Kit.close_sheet(sheet)
 		if main:
-			main.open_panel("phone", {"app": "shop", "cat": cat}), UI.ACCENT, 88, 22, "shopping-cart")
+			main.open_panel("phone", {"app": "shop", "cat": cat}), UI.GREEN if list.is_empty() else UI.CARD2, 88, 22, "shopping-cart")
 	shop.add_to_group("tut:toshop")
 	v.add_child(shop)
-	v.add_child(UI.button(tr("CLOSE"), func(): Kit.close_sheet(sheet), UI.CARD2, 80, 22))
+	v.add_child(UI.button(tr("CLOSE"), func(): Kit.close_sheet(sheet), UI.CARD, 80, 22))
 
 
 # ---------------------------------------------------------------- shops and second-hand offers
@@ -672,7 +793,7 @@ func listing_card(l: Dictionary, online: bool) -> Control:
 	card.add_child(v)
 	var h := UI.hbox(12)
 	v.add_child(h)
-	h.add_child(UI.thumb(str(l.id), 92))
+	h.add_child(UI.thumb(str(l.id), 116))
 	var tv := UI.vbox(3)
 	tv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	tv.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -689,7 +810,7 @@ func listing_card(l: Dictionary, online: bool) -> Control:
 		v.add_child(state_line({"text": tr("SH_NOT_FIT"), "color": UI.DANGER, "icon": "ban"}, 17))
 	var bh := UI.hbox(10)
 	v.add_child(bh)
-	var buy := UI.button(tr("SH_BUY_FOR").format({"p": UI.money(int(l.price))}), func(): _buy_used(l), UI.GREEN, 84, 24, "shopping-cart")
+	var buy := UI.button(tr("SH_BUY_FOR").format({"p": UI.money(int(l.price))}), func(): _buy_used(l), UI.GREEN, 84, 23)
 	buy.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	bh.add_child(buy)
 	var hg := UI.button(tr("SH_HAGGLE"), func(): _haggle(l), UI.CARD2, 84, 22, "handshake")
@@ -700,7 +821,7 @@ func listing_card(l: Dictionary, online: bool) -> Control:
 		v.add_child(UI.button(tr("SH_CHECK_LISTING"), func():
 			Game.check_listing(l)
 			Sfx.play("pop")
-			mark_dirty(), UI.ACCENT, 80, 22, "scan-search"))
+			mark_dirty(), UI.CARD2, 80, 22, "scan-search"))
 	return card
 
 
@@ -718,7 +839,7 @@ func _haggle(l: Dictionary) -> void:
 	for k in [0.9, 0.8, 0.7]:
 		var offer := int(floor(price * float(k)))
 		buttons.append([tr("SH_OFFER").format({"p": UI.money(offer)}), func(): _offer(l, offer), UI.CARD2])
-	buttons.append([tr("CANCEL"), func(): pass, UI.CARD2])
+	buttons.append([tr("CANCEL"), func(): pass, UI.CARD])
 	main.dialog(tr("SH_HAGGLE_T"), tr("SH_HAGGLE_D").format({"p": UI.money(price)}), buttons, true, "handshake")
 
 

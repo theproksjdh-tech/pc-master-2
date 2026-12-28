@@ -32,6 +32,7 @@ var _fan_marks: Array = []  # [{rotor, at (screen)}]
 var _mark_t := 0.0
 var _btn_air: Button
 var _btn_brush: Button
+var _was_closed := false
 
 
 func _blocked() -> String:
@@ -51,6 +52,7 @@ func _make_steps() -> Array:
 	if parts.has("psu"):
 		steps.append(_cord_step(true))
 	var closed := parts.has("case") and _flag("case", "panel")
+	_was_closed = closed
 	if closed:
 		steps.append(_case_thumbs(true))
 		steps.append(_panel_slide(true))
@@ -59,7 +61,7 @@ func _make_steps() -> Array:
 			_clear_temps()
 			_sync_world()})
 	steps.append(_dust_step())
-	steps.append({"type": "do", "fn": _commit_clean})
+	steps.append({"type": "do", "fn": _commit})
 	if closed:
 		steps.append(_panel_slide(false))
 		steps.append(_case_thumbs(false))
@@ -72,9 +74,11 @@ func _make_steps() -> Array:
 	return steps
 
 
-func _commit_clean() -> void:
-	Game.finish_clean(pc)
-	_sync_world()
+## Ends with the case closed again when it was closed at the start (also when a test finishes the job).
+func _finish() -> void:
+	if _was_closed and not _finished:
+		_set_flag("case", "panel", true)
+	super()
 
 
 ## The mains cord at the back of the power supply.
@@ -98,7 +102,7 @@ func _dust_step() -> Dictionary:
 	var s := {"type": "dust", "text": "FL_CL_BLOW", "cam": _cam(Vector3(-0.01, 0.245, -0.02), 1.0, 0.32, 0.22)}
 	s["enter"] = func():
 		var air := "FL_CL_COMPRESSOR" if _compressor else "FL_CL_CAN"
-		_btn_air = _button(tr(air), func(): _set_tool("air"), UI.ACCENT, "wind")
+		_btn_air = _button(tr(air), func(): _set_tool("air"), UI.GREEN, "wind")
 		_btn_brush = _button(tr("FL_CL_BRUSH"), func(): _set_tool("brush"), UI.CARD2, "brush")
 		_sample_wait = 3
 		_set_tool(_tool)
@@ -111,8 +115,8 @@ func _dust_step() -> Dictionary:
 func _set_tool(t: String) -> void:
 	_tool = t
 	if _btn_air:
-		UI.color_button(_btn_air, UI.ACCENT if t == "air" else UI.CARD2)
-		UI.color_button(_btn_brush, UI.ACCENT if t == "brush" else UI.CARD2)
+		UI.color_button(_btn_air, UI.GREEN if t == "air" else UI.CARD2)
+		UI.color_button(_btn_brush, UI.GREEN if t == "brush" else UI.CARD2)
 	if not _s.is_empty() and _s.type == "dust":
 		_s["text"] = "FL_CL_BLOW" if t == "air" else "FL_CL_SWEEP"
 		_set_hint(_step_text())
@@ -433,13 +437,13 @@ func _draw() -> void:
 	for m in _fan_marks:
 		var at: Vector2 = m.at
 		if _held.has(m.rotor):
-			draw_circle(at, 28, Color(UI.ACCENT, 0.92))
-			draw_texture_rect(Icons.tex("hand", 64), Rect2(at - Vector2(18, 18), Vector2(36, 36)), false, Color.WHITE)
+			draw_circle(at, 28, Color(UI.GREEN, 0.95))
+			draw_texture_rect(Icons.tex("hand", 64), Rect2(at - Vector2(18, 18), Vector2(36, 36)), false, UI.ink(UI.GREEN))
 		else:
-			draw_circle(at, 24, Color(0.05, 0.08, 0.16, 0.45))
+			draw_circle(at, 26, Color(UI.DARK, 0.65))
 			for k in 8:
-				draw_arc(at, 30, k * TAU / 8.0 + _t, k * TAU / 8.0 + _t + 0.45, 6, Color(1, 1, 1, 0.85), 3)
-			draw_texture_rect(Icons.tex("hand", 64), Rect2(at - Vector2(14, 14), Vector2(28, 28)), false, Color(1, 1, 1, 0.85))
+				draw_arc(at, 31, k * TAU / 8.0 + _t, k * TAU / 8.0 + _t + 0.45, 6, UI.GREEN, 4)
+			draw_texture_rect(Icons.tex("hand", 64), Rect2(at - Vector2(14, 14), Vector2(28, 28)), false, UI.TEXT)
 	if _has_spot and not _down:
 		_ring(world.cam.unproject_position(_spot), 36.0 + pulse * 10.0)
 	var at2 := _pos + NOZZLE if _down and _spraying else Vector2(size.x - 120, size.y * 0.55)
@@ -449,10 +453,10 @@ func _draw() -> void:
 		_draw_brush(at2)
 	if not _compressor and _tool == "air":
 		var g := Rect2(size.x - 42, size.y * 0.3, 18, 230)
-		draw_rect(g.grow(4), Color(0.05, 0.08, 0.16, 0.75))
+		draw_rect(g.grow(4), Color(UI.DARK, 0.85))
 		var h := g.size.y * clampf(_heat, 0.0, 1.0)
 		draw_rect(Rect2(g.position.x, g.end.y - h, g.size.x, h), UI.DANGER if _frozen else Color("8fd3ff"))
-		draw_texture_rect(Icons.tex("thermometer", 48), Rect2(g.position + Vector2(-5, -36), Vector2(28, 28)), false, Color.WHITE)
+		draw_texture_rect(Icons.tex("thermometer", 48), Rect2(g.position + Vector2(-5, -36), Vector2(28, 28)), false, UI.TEXT)
 
 
 ## The air can (or the compressor gun) above the finger with its thin red straw at the aim point.
@@ -472,7 +476,7 @@ func _draw_air(tip: Vector2, spraying: bool) -> void:
 		draw_rect(Rect2(body + Vector2(-6, -8), Vector2(30, 14)), Color("e0342b"))
 		draw_rect(Rect2(body + Vector2(-14, 6), Vector2(46, 92)), Color("dfe4ec"))
 		draw_rect(Rect2(body + Vector2(-14, 30), Vector2(46, 34)), UI.ACCENT)
-		draw_texture_rect(Icons.tex("wind", 48), Rect2(body + Vector2(-5, 33), Vector2(28, 28)), false, Color.WHITE)
+		draw_texture_rect(Icons.tex("wind", 48), Rect2(body + Vector2(-5, 33), Vector2(28, 28)), false, UI.ink(UI.ACCENT))
 
 
 func _draw_brush(tip: Vector2) -> void:

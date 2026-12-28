@@ -61,7 +61,10 @@ quest_changed, reviewed(review), earned(amount), xp_gained(amount), clock_change
   labor, budget, deposit, req (key or ""), need {gpu?, cpu?, ram?, cores?, ssd?, rgb?, quiet?, cool?},
   cat, fault_u, orig, repl, deadline (day), accepted, stage "offer"|"pickup"|"on_bench"|"ready"|"done",
   house (0..11, city map), pc (uid or -1), pcdata, hue, made, haggled, paste}`.
-  `pay` is the total; `deposit` (part of it) comes on accept, `deliver` pays the rest.
+  `pay` is the total; `deposit` (part of it) comes on accept, `deliver` pays the rest. Deposit: repair that needs a
+new part or a donor chip = the whole part budget; upgrade = price of the new part; build = 65% of the budget.
+Safety net: a player with less than 100 and no cleaning/virus order gets a free cleaning offer at once (after
+spending, paying debt, or at day end).
 - message `{from "client"|"me", text_key, args, day, minute}` (format `tr(text_key).format(args)`).
 - listing `{uid, market, id, c, d, f, s, price, min, seller, note, patience, known, checked, day}` (+`rival`
   for auction lots). `market`: used, radio, pawn, scrap, club, port_market, tech_surplus, auction.
@@ -92,7 +95,8 @@ Diagnosis and repair: `fault_of`, `set_fault`, `pick_fault(id, only_dead := fals
 if missing), broken, fault}` (PSU needs psu_tester or multimeter, board postcard or multimeter),
 `scope_found(inst, signs)`, `method_fixes(inst, m)`, `repair_part(inst, ok, opened := true)`,
 `apply_repair(inst, method, ok) -> "fixed"|"failed"|"no_help"|"serviced"|"nothing"|"dud"` (call after the
-minigame), `chip_count(id)`, `take_chip(id)`, `buy_chip(entry)`, `salvage_chip(inst)` (needs hotair).
+minigame), `chip_count(id)`, `take_chip(id)`, `buy_chip(entry)`, `salvage_chip(inst)` (needs hotair),
+`chip_price(id, tested) -> int` (stall price of a donor chip).
 
 Money and shops: `new_price(id)`, `price_factor(cat)`, `express_fee(id)`, `express_price(id)` (price + fee;
 courier tool: no fee), `buy_new(id, express := false) -> bool` (express: now, +60 min; else next morning),

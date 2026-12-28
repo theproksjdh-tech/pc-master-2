@@ -19,15 +19,15 @@ const PANELS := {"bench": "res://scripts/panels/bench.gd", "map": "res://scripts
 const METHOD_SCRIPTS := {"gpu_service": "gpusvc", "psu_service": "psusvc", "chip": "chipswap", "smd": "solder",
 	"caps": "solder", "conn": "solder", "bga": "solder", "fan": "service", "contacts": "service", "pins": "service",
 	"cmos": "service", "battery": "service", "flash": "service"}
-const DOCK := [["map", "map", "SH_DOCK_MAP", "10a5e8"], ["bench", "wrench", "SH_DOCK_BENCH", "f08c00"],
-	["phone", "smartphone", "SH_DOCK_PHONE", "22b45e"], ["inventory", "warehouse", "SH_DOCK_STORE", "8b5cf6"],
-	["workshop", "trending-up", "SH_DOCK_UPGRADE", "5b5cf0"]]
+const DOCK := [["map", "map", "SH_DOCK_MAP"], ["bench", "wrench", "SH_DOCK_BENCH"], ["phone", "smartphone", "SH_DOCK_PHONE"],
+	["inventory", "warehouse", "SH_DOCK_STORE"], ["workshop", "trending-up", "SH_DOCK_UPGRADE"]]
 const SHELL_CFG := "user://shell.cfg"
 
 var world: Node3D
 var hud: Control
 var dock: Control
-var _flow_script: Script
+## The 3D flows (flow.gd): one instance kept by the shell, every job runs in a new one.
+var flow: Node
 var overlay: Control
 var toasts: VBoxContainer
 var current_panel: BasePanel
@@ -60,6 +60,12 @@ var _autosave := 0.0
 var _has_save := false
 var _msg_counts := {}
 var _quiet := {}      # clients whose news is already on screen (a delivery)
+var _toast: Control
+var _toast_text := ""
+var _toast_kind := ""
+var _toast_at := 0
+var _toast_tween: Tween
+var _view_key := ""   # what the 3D camera was last framed for
 
 
 func _ready() -> void:
@@ -158,7 +164,9 @@ func _make_world() -> void:
 	if world != null and ResourceLoader.exists("res://scripts/flow.gd"):
 		var f_script: Script = load("res://scripts/flow.gd")
 		if f_script != null and f_script.can_instantiate():
-			_flow_script = f_script
+			flow = f_script.new()
+			flow.set("main", self)
+			add_child(flow)
 
 
 func _on_part_tapped(cat: String) -> void:
@@ -166,15 +174,36 @@ func _on_part_tapped(cat: String) -> void:
 		current_panel.call("open_slot", cat)
 
 
-## The bench sheet covers the lower part of the screen: lift the camera so the case sits above it.
+## Room under the header that the tutorial card needs (0 when there is no card).
+func tip_height() -> float:
+	return float(_tutorial.call("slot_height")) if _tutorial != null else 0.0
+
+
+## Frame the case again (after a zoom, or when a 3D job handed the camera back).
+func reframe() -> void:
+	_view_key = ""
+
+
+## The bench sheet covers the lower part of the screen: keep the case in the part that is left.
 func _frame_world() -> void:
 	if world == null or current_panel == null or not current_panel.is_sheet() or overlay_busy():
 		return
 	var target: Variant = world.get("_target")
 	if not (target is Dictionary) or size.x <= 0.0:
 		return
+	var top := BasePanel.HEAD_H + tip_height()
 	var covered: float = current_panel.sheet_height()
-	var shift := size.y * 0.5 - (96.0 + size.y - covered) * 0.5
+	var open := Kit.sheet_open(current_panel.sheet)
+	if open:
+		var panel: Control = current_panel.sheet.panel
+		covered = maxf(panel.size.y, panel.get_combined_minimum_size().y)
+	var room := size.y - covered - top
+	var key := "%s/%s/%d" % [current_id, open, int(room)]
+	if key != _view_key:
+		_view_key = key
+		if not open:
+			(target as Dictionary).dist = clampf(1.1 * 600.0 / maxf(120.0, room), 1.1, 1.45)
+	var shift := size.y * 0.5 - (top + size.y - covered) * 0.5
 	(target as Dictionary).v_off = float(target.dist) * (0.02 - shift * 0.5735 / size.x)
 
 
@@ -198,37 +227,42 @@ func _build_chrome() -> void:
 
 
 func _build_hud() -> Control:
-	var card := UI.card(UI.CARD, 10, 26)
-	card.set_anchors_preset(Control.PRESET_TOP_WIDE)
-	card.offset_left = 12
-	card.offset_right = -12
-	card.offset_top = 12
 	var h := UI.hbox(10)
-	card.add_child(h)
+	h.set_anchors_preset(Control.PRESET_TOP_WIDE)
+	h.offset_left = 14
+	h.offset_right = -14
+	h.offset_top = 14
+	var level := PanelContainer.new()
+	level.add_theme_stylebox_override("panel", UI.box(UI.CARD, 22, 8))
+	level.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	level.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	h.add_child(level)
+	var lh := UI.hbox(10)
+	level.add_child(lh)
 	_lv_medal = Control.new()
-	_lv_medal.custom_minimum_size = Vector2(68, 68)
+	_lv_medal.custom_minimum_size = Vector2(64, 64)
 	_lv_medal.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_lv_medal.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_lv_medal.draw.connect(_draw_medal)
-	h.add_child(_lv_medal)
+	lh.add_child(_lv_medal)
 	var xv := UI.vbox(3)
 	xv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	xv.alignment = BoxContainer.ALIGNMENT_CENTER
-	h.add_child(xv)
+	lh.add_child(xv)
 	_lv_label = UI.label("", 18, UI.TEXT, false, UI.font_bold)
 	_lv_label.clip_text = true
 	xv.add_child(_lv_label)
-	_xp_bar = UI.bar(0.0, UI.ACCENT_B, 14)
+	_xp_bar = UI.bar(0.0, UI.ACCENT, 10)
 	xv.add_child(_xp_bar)
 	_xp_label = UI.label("", 17, UI.MUTED)
 	_xp_label.clip_text = true
 	xv.add_child(_xp_label)
-	var money := Kit.pill(UI.money(Game.money), "coins", Color("e3f6e9"), UI.MONEY, 24)
+	var money := BasePanel.money_pill(Game.money, 24)
 	money.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_money_label = money.get_meta("label")
 	h.add_child(money)
-	var day_btn := BasePanel.tap_card(func(): _ask_end_day(), UI.CARD2, 8, 18)
-	day_btn.custom_minimum_size = Vector2(104, 80)
+	var day_btn := BasePanel.tap_card(func(): _ask_end_day(), UI.CARD, 8, 22)
+	day_btn.custom_minimum_size = Vector2(100, 80)
 	day_btn.add_to_group("tut:day")
 	var dv := UI.vbox(0)
 	dv.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -240,40 +274,48 @@ func _build_hud() -> Control:
 	_time_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	dv.add_child(_time_label)
 	h.add_child(day_btn)
-	h.add_child(UI.icon_button("settings", func(): open_panel("settings"), UI.CARD2, 80, UI.TEXT))
-	return card
+	var gear := UI.icon_button("settings", func(): open_panel("settings"), UI.CARD, 80, UI.TEXT)
+	h.add_child(gear)
+	return h
 
 
 func _draw_medal() -> void:
 	var mid := _lv_medal.size * 0.5
-	_lv_medal.draw_circle(mid + Vector2(0, 3), 33.0, Color("3f3fb8"))
-	_lv_medal.draw_circle(mid, 33.0, UI.ACCENT_B)
-	_lv_medal.draw_arc(mid, 27.0, 0.0, TAU, 40, Color(1, 1, 1, 0.35), 3.0, true)
+	_lv_medal.draw_circle(mid, 30.0, UI.CARD2)
+	_lv_medal.draw_arc(mid, 28.0, 0.0, TAU, 40, Color(UI.ACCENT, 0.55), 3.0, true)
 	var s := str(Game.level)
-	var w := UI.font_title.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, 32).x
-	_lv_medal.draw_string(UI.font_title, mid + Vector2(-w * 0.5, 11.5), s, HORIZONTAL_ALIGNMENT_LEFT, -1, 32, Color.WHITE)
+	var w := UI.font_title.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, 30).x
+	_lv_medal.draw_string(UI.font_title, mid + Vector2(-w * 0.5, 11.0), s, HORIZONTAL_ALIGNMENT_LEFT, -1, 30, UI.TEXT)
 
 
+## Dark bar, plain icons; the open screen is lime.
 func _build_dock() -> Control:
-	var card := UI.card(UI.CARD, 6, 30)
-	card.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
-	card.offset_left = 8
-	card.offset_right = -8
-	card.offset_bottom = -8
-	card.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	var bar := PanelContainer.new()
+	var sb := UI.box(UI.PANEL, 28, 0)
+	sb.corner_radius_bottom_left = 0
+	sb.corner_radius_bottom_right = 0
+	sb.content_margin_left = 6
+	sb.content_margin_right = 6
+	sb.content_margin_top = 2
+	sb.content_margin_bottom = 2
+	bar.add_theme_stylebox_override("panel", sb)
+	bar.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+	bar.offset_top = -BasePanel.DOCK_H
+	bar.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	var h := UI.hbox(2)
-	card.add_child(h)
+	bar.add_child(h)
 	for d in DOCK:
 		var id: String = d[0]
 		var t := Kit.TapCard.new()
-		t.add_theme_stylebox_override("panel", UI.box(Color(0, 0, 0, 0), 22, 4))
+		t.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
 		t.custom_minimum_size = Vector2(0, 108)
 		t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		var v := UI.vbox(4)
+		var v := UI.vbox(8)
 		v.alignment = BoxContainer.ALIGNMENT_CENTER
 		t.add_child(v)
-		v.add_child(Kit.disc(str(d[1]), Color(str(d[3])), 62, 0.16))
-		var l := UI.label(tr(str(d[2])), 17, UI.TEXT, false, UI.font_bold)
+		var ic := UI.icon(str(d[1]), UI.MUTED, 40)
+		v.add_child(ic)
+		var l := UI.label(tr(str(d[2])), 17, UI.MUTED, false, UI.font_bold)
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		l.clip_text = true
 		l.custom_minimum_size.x = 0
@@ -282,24 +324,26 @@ func _build_dock() -> Control:
 		badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		badge.draw.connect(_draw_badge.bind(badge))
 		t.add_child(badge)
+		t.set_meta("icon", ic)
+		t.set_meta("label", l)
 		t.add_to_group("tut:dock_" + id)
 		t.tapped.connect(func(): dock_pressed(id))
 		h.add_child(t)
 		_dock_cards[id] = t
 		_badges[id] = badge
-	return card
+	return bar
 
 
 func _draw_badge(badge: Control) -> void:
 	var n: int = badge.get_meta("n", 0)
 	if n == 0:
 		return
-	var p := Vector2(badge.size.x * 0.5 + 26.0, 14.0)
-	badge.draw_circle(p, 16.0, Color.WHITE)
-	badge.draw_circle(p, 14.0, UI.DANGER)
+	var p := Vector2(badge.size.x * 0.5 + 22.0, 20.0)
+	badge.draw_circle(p, 16.0, UI.PANEL)
+	badge.draw_circle(p, 13.0, UI.ACCENT)
 	var s := "!" if n < 0 else str(mini(n, 9))
-	var w := UI.font_title.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, 19).x
-	badge.draw_string(UI.font_title, p + Vector2(-w * 0.5, 7.0), s, HORIZONTAL_ALIGNMENT_LEFT, -1, 19, Color.WHITE)
+	var w := UI.font_title.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x
+	badge.draw_string(UI.font_title, p + Vector2(-w * 0.5, 6.5), s, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, UI.ink(UI.ACCENT))
 
 
 # ---------------------------------------------------------------- refresh
@@ -325,8 +369,10 @@ func _refresh() -> void:
 	if _backdrop:
 		_backdrop.queue_redraw()
 	for id in _dock_cards:
-		var on: bool = id == current_id
-		(_dock_cards[id] as Control).add_theme_stylebox_override("panel", UI.box(Color(UI.ACCENT, 0.14) if on else Color(0, 0, 0, 0), 22, 4))
+		var tint: Color = UI.GREEN if id == current_id else UI.MUTED
+		var card: Control = _dock_cards[id]
+		(card.get_meta("icon") as CanvasItem).modulate = tint
+		(card.get_meta("label") as Label).add_theme_color_override("font_color", tint)
 
 
 func _xp_need() -> int:
@@ -384,7 +430,7 @@ func _update_next() -> void:
 	_next_card.visible = current_panel == null and not _tutorial.call("active")
 	var h := UI.hbox(14)
 	_next_card.add_child(h)
-	h.add_child(Kit.disc(str(a.icon), a.get("color", UI.ACCENT), 76))
+	h.add_child(BasePanel.disc(str(a.icon), UI.TEXT, 76))
 	var v := UI.vbox(2)
 	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	v.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -394,7 +440,9 @@ func _update_next() -> void:
 	t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	v.add_child(t)
 	v.add_child(UI.label(str(a.text), 18, UI.MUTED, true))
-	h.add_child(UI.icon("chevron-right", UI.MUTED, 38))
+	var go := BasePanel.disc("chevron-right", UI.ink(UI.GREEN), 68)
+	go.add_theme_stylebox_override("panel", UI.box(UI.GREEN, 22, 0))
+	h.add_child(go)
 
 
 func _run_next() -> void:
@@ -410,6 +458,7 @@ func _process(d: float) -> void:
 	if current_panel != null and is_instance_valid(current_panel) and not overlay_busy():
 		_dock_layer.visible = current_panel.with_dock() and not Kit.sheet_open(current_panel.sheet)
 		_frame_world()
+	toasts.offset_top = _toast_top()
 	if not _queue.is_empty() and not overlay_busy() and not title_visible():
 		var f: Callable = _queue.pop_front()
 		f.call()
@@ -470,9 +519,6 @@ func _apply_view() -> void:
 		world.visible = current_panel == null or sheet
 		if world.has_method("set_focus"):
 			world.call("set_focus", sheet)
-			var target: Variant = world.get("_target")
-			if sheet and target is Dictionary:
-				(target as Dictionary).dist = 1.2
 		if world.has_method("enable_picking"):
 			world.call("enable_picking", sheet)
 	if _backdrop:
@@ -481,6 +527,7 @@ func _apply_view() -> void:
 		_backdrop.queue_redraw()
 	_hud_layer.visible = current_panel == null
 	_dock_layer.visible = current_panel == null or current_panel.with_dock()
+	reframe()
 
 
 func refresh_world() -> void:
@@ -586,56 +633,56 @@ func show_title() -> void:
 	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	root.mouse_filter = Control.MOUSE_FILTER_STOP
 	_title_layer.add_child(root)
-	var bg := TextureRect.new()
-	var gr := Gradient.new()
-	gr.set_color(0, Color("5b5cf0"))
-	gr.set_color(1, Color("10a5e8"))
-	var gt := GradientTexture2D.new()
-	gt.gradient = gr
-	gt.fill_from = Vector2(0.0, 0.0)
-	gt.fill_to = Vector2(0.4, 1.0)
-	gt.width = 64
-	gt.height = 128
-	bg.texture = gt
-	bg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	bg.stretch_mode = TextureRect.STRETCH_SCALE
+	var bg := ColorRect.new()
+	bg.color = UI.BG
 	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(bg)
 	var col := UI.vbox(16)
 	col.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	col.offset_left = 40
-	col.offset_right = -40
-	col.offset_top = 90
-	col.offset_bottom = -40
+	col.offset_left = 32
+	col.offset_right = -32
+	col.offset_top = 56
+	col.offset_bottom = -36
 	root.add_child(col)
-	var logo := CenterContainer.new()
-	var disc := PanelContainer.new()
-	disc.add_theme_stylebox_override("panel", UI.shadow_box(UI.CARD, 90, 0, 8))
-	disc.custom_minimum_size = Vector2(250, 250)
-	disc.add_child(UI.icon("pc-case", UI.ACCENT_B, 150))
-	logo.add_child(disc)
-	col.add_child(logo)
-	var t := UI.title("PC Master 2", 66, UI.ON_DARK)
+	var t := UI.title("PC Master 2", 64, UI.TEXT)
 	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	t.add_theme_constant_override("shadow_offset_y", 5)
-	t.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.25))
 	col.add_child(t)
-	var sub := UI.label(tr("SH_TAGLINE"), 24, Color(1, 1, 1, 0.92), true)
+	var sub := UI.label(tr("SH_TAGLINE"), 23, UI.MUTED, true)
 	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	col.add_child(sub)
-	col.add_child(UI.spacer())
+	var pc_view := PartView.new(_showcase_paths(), 0.22)
+	pc_view.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	pc_view.custom_minimum_size.y = 420
+	col.add_child(pc_view)
 	if _has_save:
 		var cont := UI.button(tr("SH_CONTINUE"), func(): enter_game(false), UI.GREEN, 100, 30, "play")
 		cont.add_to_group("tut:continue")
 		col.add_child(cont)
-	var ng := UI.button(tr("SH_NEW_GAME"), func(): _ask_new_game(), UI.CARD if _has_save else UI.GREEN, 100 if not _has_save else 88, 28, "sparkles")
+	var ng := UI.button(tr("SH_NEW_GAME"), func(): _ask_new_game(), UI.CARD2 if _has_save else UI.GREEN, 100 if not _has_save else 88, 28, "sparkles")
 	ng.add_to_group("tut:newgame")
 	col.add_child(ng)
-	var lang := UI.button(str(LANG_NAMES.get(Game.settings.lang, Game.settings.lang)), func(): choose_language(), Color(1, 1, 1, 1), 80, 24, "globe")
+	var lang := UI.button(str(LANG_NAMES.get(Game.settings.lang, Game.settings.lang)), func(): choose_language(), UI.CARD, 80, 24, "globe")
 	col.add_child(lang)
 	for c in [t, sub]:
 		UI.pop_in(c, 0.05)
+
+
+## The finest part of every kind: the computer on the title screen.
+func _showcase_paths() -> Array:
+	var out: Array = []
+	for cat in Data.CATS:
+		var best := ""
+		var score := -1
+		for id in Data.shop_ids(cat):
+			var p: Dictionary = Data.parts[id]
+			var value := int(p.get("price", 0)) + (100000 if p.get("rgb", false) else 0)
+			if value > score and PartModels.path(str(id)) != "":
+				best = str(id)
+				score = value
+		if best != "":
+			out.append(PartModels.path(best))
+	return out
 
 
 func _ask_new_game() -> void:
@@ -686,7 +733,7 @@ func choose_language() -> void:
 		var pick := func():
 			pop_overlay(ref[0])
 			set_language(lang)
-		var b := UI.button(LANG_NAMES[lang], pick, UI.GREEN if lang == Game.settings.lang else UI.CARD, 80, 22)
+		var b := UI.button(LANG_NAMES[lang], pick, UI.ACCENT if lang == Game.settings.lang else UI.CARD2, 80, 22)
 		b.custom_minimum_size.x = 296
 		g.add_child(b)
 	v.add_child(UI.button(tr("CANCEL"), func(): pop_overlay(ref[0]), UI.CARD2, 80, 22))
@@ -739,11 +786,12 @@ func _on_messages() -> void:
 	_count_messages()
 	if not Game.started or title_visible():
 		return
+	# no toast: the phone badge says it; a sound is enough
 	for who in news:
 		if _quiet.has(who) or (current_id == "phone" and str(current_panel.get("thread")) == who):
 			continue
-		toast(tr("SH_NEW_MSG").format({"name": BasePanel.who(who)}), "info")
 		Sfx.play("msg")
+		break
 
 
 func _on_day_ended(summary: Variant) -> void:
@@ -787,17 +835,30 @@ func _on_earned(amount: Variant) -> void:
 	_mark()
 	if current_panel == null and not title_visible() and not overlay_busy() and _money_label:
 		var p: Control = _money_label.get_parent().get_parent()
-		Kit.float_text(_hud_layer, p.global_position + Vector2(p.size.x * 0.5, p.size.y + 60), "+" + UI.money(int(amount)), UI.MONEY, 34)
+		_float_text(p.global_position + Vector2(p.size.x * 0.5, p.size.y + 60), "+" + UI.money(int(amount)), UI.MONEY, 34)
 
 
 func _on_xp(amount: Variant) -> void:
 	_mark()
 	if current_panel == null and not title_visible() and not overlay_busy() and _xp_bar:
-		Kit.float_text(_hud_layer, _xp_bar.global_position + Vector2(_xp_bar.size.x * 0.5, 90), "+%d XP" % int(amount), UI.ACCENT_B, 28)
+		_float_text(_xp_bar.global_position + Vector2(_xp_bar.size.x * 0.5, 90), "+%d XP" % int(amount), UI.ACCENT, 28)
+
+
+## Text that rises over the HUD and fades.
+func _float_text(at: Vector2, text: String, color: Color, sz := 34) -> void:
+	var l := UI.label(text, sz, color, false, UI.font_title)
+	l.add_theme_constant_override("outline_size", 10)
+	l.add_theme_color_override("font_outline_color", UI.DARK)
+	_hud_layer.add_child(l)
+	l.position = at - Vector2(UI.font_title.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, sz).x * 0.5, 0)
+	var tw := l.create_tween().set_parallel(true)
+	tw.tween_property(l, "position:y", at.y - 96.0, 0.95).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	tw.tween_property(l, "modulate:a", 0.0, 0.4).set_delay(0.55)
+	tw.chain().tween_callback(l.queue_free)
 
 
 func _ask_end_day() -> void:
-	dialog(tr("SH_SLEEP_Q"), tr("SH_SLEEP_D"), [[tr("SH_SLEEP"), func(): Game.end_day(), UI.ACCENT_B],
+	dialog(tr("SH_SLEEP_Q"), tr("SH_SLEEP_D"), [[tr("SH_SLEEP"), func(): Game.end_day(), UI.GREEN],
 		[tr("CANCEL"), func(): pass, UI.CARD2]], true, "bed")
 
 
@@ -831,7 +892,8 @@ func _celebrate(who: String, pay: int, stars: int) -> void:
 	var t := Kit.section(tr("SH_DONE_T"), 34)
 	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	v.add_child(t)
-	var money := Kit.pill("+" + UI.money(pay), "coins", Color("e3f6e9"), UI.MONEY, 34)
+	var money := UI.title("+" + UI.money(pay), 52, UI.MONEY)
+	money.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	v.add_child(money)
 	if stars > 0:
 		var sr := BasePanel.stars_row(stars, 44)
@@ -898,16 +960,14 @@ func _finish_repair(inst: Dictionary, method: String, ok: bool) -> void:
 ## kind: "install" | "remove" | "clean" | "cables" | "repaste" | "os". The 3D flows live in flow.gd; without
 ## it a short 2D version keeps the game playable. on_done(ok) is called when the work is over.
 func start_flow(kind: String, pc: Dictionary, inst: Dictionary = {}, cat: String = "", on_done := Callable()) -> void:
-	if _flow_script != null:
-		var f: Variant = _flow_script.call("start", self, kind, pc, inst, cat)
+	if flow != null:
+		var f: Variant = flow.call("start", kind, pc, inst, cat)
 		if f is Control and (f as Control).has_signal("done"):
 			(f as Control).connect("done", func(ok: Variant = true):
 				refresh_world()
 				if on_done.is_valid():
 					on_done.call(bool(ok)), CONNECT_ONE_SHOT)
-			return
-		if kind != "os":
-			return
+		return     # "os": flow opens the desktop, or calls back here with flow = null
 	var finish := func(ok: bool):
 		refresh_world()
 		if on_done.is_valid():
@@ -959,17 +1019,19 @@ func _os_dialog(pc: Dictionary, finish: Callable) -> void:
 		buttons.append([tr("SH_OS_INSTALL"), func():
 			Game.set_sys(pc, "os", true)
 			toast(tr("SH_OS_INSTALLED"), "good")
-			finish.call(true), UI.GREEN])
+			finish.call(true)])
 	if not sys.get("drv", false):
 		buttons.append([tr("SH_OS_DRV"), func():
 			Game.set_sys(pc, "drv", true)
 			toast(tr("SH_OS_DRV_OK"), "good")
-			finish.call(true), UI.ACCENT])
+			finish.call(true)])
 	if int(sys.get("virus", 0)) > 0:
 		buttons.append([tr("SH_OS_AV"), func():
 			Game.set_sys(pc, "virus", 0)
 			toast(tr("SH_OS_AV_OK"), "good")
-			finish.call(true), UI.PURPLE])
+			finish.call(true)])
+	for i in buttons.size():
+		buttons[i].append(UI.GREEN if i == 0 else UI.CARD2)
 	var text := tr("SH_OS_D") if not buttons.is_empty() else tr("SH_OS_ALL_OK")
 	buttons.append([tr("CLOSE"), func(): pass, UI.CARD2])
 	dialog(tr("SH_OS_T"), text, buttons, true, "monitor")
@@ -1004,7 +1066,7 @@ func push_overlay(content: Control, dim := true, full := false) -> Control:
 	root.mouse_filter = Control.MOUSE_FILTER_STOP
 	overlay.add_child(root)
 	var shade := ColorRect.new()
-	shade.color = Color(0.06, 0.09, 0.18, 0.55) if dim else (UI.BG if full else Color(0, 0, 0, 0))
+	shade.color = Color(UI.DARK, 0.72) if dim else (UI.BG if full else Color(0, 0, 0, 0))
 	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(shade)
@@ -1063,26 +1125,52 @@ func dialog(title: String, text: String, buttons: Array, closable := true, icon_
 
 
 func toast(text: String, kind := "info") -> void:
+	var now := Time.get_ticks_msec()
+	if _toast != null and is_instance_valid(_toast) and not _toast.is_queued_for_deletion():
+		if text == _toast_text:
+			_toast.modulate.a = 1.0
+			_toast_timer(_toast)
+			UI.bump(_toast, 0.04)
+			return
+		if _toast_kind in ["bad", "warn"] and kind == "info" and now - _toast_at < 1200:
+			return
+		toasts.remove_child(_toast)
+		_toast.queue_free()
 	var col: Color = {"good": UI.GREEN, "bad": UI.DANGER, "warn": UI.WARN}.get(kind, UI.ACCENT)
 	var ic: String = {"good": "circle-check", "bad": "triangle-alert", "warn": "triangle-alert"}.get(kind, "info")
-	var p := UI.card(UI.CARD, 12, 22)
+	var p := UI.card(UI.CARD2, 14, 22)
 	var h := UI.hbox(12)
 	p.add_child(h)
-	h.add_child(Kit.disc(ic, col, 56))
+	h.add_child(UI.icon(ic, col, 34))
 	var l := UI.label(text, 19, UI.TEXT, true, UI.font_bold)
 	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	h.add_child(l)
 	_no_mouse(p)
 	toasts.add_child(p)
-	while toasts.get_child_count() > 3:
-		var old := toasts.get_child(0)
-		toasts.remove_child(old)
-		old.queue_free()
+	_toast = p
+	_toast_text = text
+	_toast_kind = kind
+	_toast_at = now
 	UI.pop_in(p)
-	var tw := p.create_tween()
-	tw.tween_interval(2.4)
-	tw.tween_property(p, "modulate:a", 0.0, 0.35)
-	tw.tween_callback(p.queue_free)
+	_toast_timer(p)
+
+
+func _toast_timer(p: Control) -> void:
+	if _toast_tween:
+		_toast_tween.kill()
+	_toast_tween = p.create_tween()
+	_toast_tween.tween_interval(2.4)
+	_toast_tween.tween_property(p, "modulate:a", 0.0, 0.35)
+	_toast_tween.tween_callback(p.queue_free)
+
+
+## Under the header (under the callout on the bench), above the buttons of a 3D job.
+func _toast_top() -> float:
+	if overlay_busy():
+		return size.y - 250.0
+	if current_panel == null:
+		return 118.0
+	return BasePanel.HEAD_H + tip_height() + (74.0 if current_panel.is_sheet() else 4.0)
 
 
 func _no_mouse(n: Node) -> void:
@@ -1150,17 +1238,22 @@ func wait(sec: float) -> void:
 
 # ---------------------------------------------------------------- inner classes
 
-## A short finger task used when a dedicated minigame does not exist yet: rub the part until it is clean.
+## A short finger task for repairs without their own minigame: the part on a mat, rub the grime off.
+## Oxidised contacts are shown up close: the edge of the module with its gold fingers.
 class RubTask extends Control:
 	signal done(result)
+	const MAT := Rect2(30, 250, 660, 780)
+	const FINGER := 56.0
 	var inst: Dictionary = {}
 	var method := "contacts"
 	var progress := 0.0
 	var _down := false
 	var _last := Vector2.ZERO
+	var _at := Vector2(-200, -200)
 	var _bar: ProgressBar
 	var _hint: Label
-	var _spot: Control
+	var _paint: Control
+	var _spots: Array = []     # {p, r, a (how much grime is left)}
 	var _sparks: Array = []
 	var _done := false
 
@@ -1172,9 +1265,26 @@ class RubTask extends Control:
 		bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		add_child(bg)
+		var mat := Panel.new()
+		mat.add_theme_stylebox_override("panel", UI.box(UI.CARD, 36, 0))
+		mat.position = MAT.position
+		mat.size = MAT.size
+		mat.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		add_child(mat)
+		var id := str(inst.get("id", ""))
+		if Data.parts.has(id):
+			var view := PartView.new([PartModels.path(id)])
+			view.position = MAT.position + Vector2(20, 20)
+			view.size = Vector2(MAT.size.x - 40, 280 if method == "contacts" else MAT.size.y - 40)
+			add_child(view)
+		_paint = Control.new()
+		_paint.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		_paint.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_paint.draw.connect(_draw_paint)
+		add_child(_paint)
 		var top := UI.mg_header(self)
 		var h := UI.hbox(12)
-		h.add_child(UI.icon(str(Data.METHOD_ICONS.get(method, "wind")), UI.ACCENT, 44))
+		h.add_child(UI.icon(str(Data.METHOD_ICONS.get(method, "wind")), UI.ACCENT, 40))
 		var key := "SH_TASK_" + method.to_upper()
 		var title := str(TranslationServer.translate(key))
 		if title == key:
@@ -1186,37 +1296,60 @@ class RubTask extends Control:
 		top.add_child(h)
 		_hint = UI.label(tr("SH_RUB_HINT"), 19, UI.MUTED, true)
 		top.add_child(_hint)
-		_bar = UI.bar(0.0, UI.GREEN, 24)
+		_bar = UI.bar(0.0, UI.GREEN, 18)
 		top.add_child(_bar)
-		_spot = Control.new()
-		_spot.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		_spot.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		_spot.draw.connect(_draw_spot)
-		add_child(_spot)
-		var close := UI.button(tr("CANCEL"), func(): _finish(false), UI.CARD, 84, 24, "x")
+		var close := UI.button(tr("CANCEL"), func(): _finish(false), UI.CARD2, 84, 24, "x")
 		close.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
-		close.offset_left = 120
-		close.offset_right = -120
+		close.offset_left = 150
+		close.offset_right = -150
 		close.offset_bottom = -30
 		close.grow_vertical = Control.GROW_DIRECTION_BEGIN
 		add_child(close)
+		_scatter()
 
-	func _draw_spot() -> void:
-		var mid := Vector2(360, 640)
-		_spot.draw_style_box(UI.shadow_box(UI.CARD, 40, 0, 6), Rect2(mid - Vector2(230, 230), Vector2(460, 460)))
-		var col := Color(UI.PURPLE, 0.9)
-		var tex := Icons.tex(str(Data.METHOD_ICONS.get(method, "wind")), 256)
-		_spot.draw_texture_rect(tex, Rect2(mid - Vector2(120, 120), Vector2(240, 240)), false, col)
-		# the dirt: brown specks that disappear as the progress grows
+	func _scatter() -> void:
 		var rng := RandomNumberGenerator.new()
-		rng.seed = 7
-		for i in 70:
-			var p := mid + Vector2(rng.randf_range(-190, 190), rng.randf_range(-190, 190))
-			var r := rng.randf_range(7.0, 20.0)
-			if float(i) / 70.0 >= progress:
-				_spot.draw_circle(p, r, Color(0.52, 0.36, 0.2, 0.55))
+		rng.seed = hash(str(inst.get("u", 0)) + method)
+		var area := Rect2(100, 752, 520, 110) if method == "contacts" else Rect2(170, 470, 380, 360)
+		for i in 44:
+			var p := Vector2(rng.randf_range(area.position.x, area.end.x), rng.randf_range(area.position.y, area.end.y))
+			_spots.append({"p": p, "r": rng.randf_range(9.0, 22.0), "a": 1.0})
+
+	func _draw_paint() -> void:
+		if method == "contacts":
+			_draw_edge()
+		for s in _spots:
+			var a := float(s.a)
+			if a <= 0.02:
+				continue
+			var p: Vector2 = s.p
+			var r := float(s.r)
+			_paint.draw_circle(p, r, Color(0.31, 0.33, 0.19, 0.82 * a))
+			_paint.draw_circle(p + Vector2(r * 0.45, -r * 0.25), r * 0.6, Color(0.19, 0.22, 0.14, 0.75 * a))
+			_paint.draw_circle(p + Vector2(-r * 0.4, r * 0.35), r * 0.35, Color(0.45, 0.36, 0.18, 0.6 * a))
 		for s in _sparks:
-			_spot.draw_circle(s.p, 6.0 * float(s.t), Color(1, 0.85, 0.2, float(s.t)))
+			var t := float(s.t)
+			var p: Vector2 = s.p
+			_paint.draw_line(p - Vector2(9, 0) * t, p + Vector2(9, 0) * t, Color(1, 1, 1, t), 3.0)
+			_paint.draw_line(p - Vector2(0, 9) * t, p + Vector2(0, 9) * t, Color(1, 1, 1, t), 3.0)
+		if _down and not _done:
+			_paint.draw_circle(_at, FINGER, Color(1, 1, 1, 0.07))
+			_paint.draw_arc(_at, FINGER, 0.0, TAU, 40, Color(UI.ACCENT, 0.55), 3.0, true)
+
+	## The bottom edge of the module: board, chips, the gold fingers and the key notch.
+	func _draw_edge() -> void:
+		_paint.draw_style_box(UI.box(Color("1f5a42"), 14, 0), Rect2(70, 560, 580, 310))
+		for i in 4:
+			var chip := Rect2(96 + i * 138, 590, 114, 112)
+			_paint.draw_style_box(UI.box(Color("181b1f"), 8, 0), chip)
+			_paint.draw_circle(chip.position + Vector2(14, 14), 4.0, Color(1, 1, 1, 0.25))
+		for i in 36:
+			if i == 17 or i == 18:
+				continue
+			var x := 92.0 + i * 15.0
+			_paint.draw_rect(Rect2(x, 752, 10, 110), Color("e2b64c"))
+			_paint.draw_rect(Rect2(x + 2, 756, 2.5, 102), Color(1, 0.95, 0.76, 0.75))
+		_paint.draw_rect(Rect2(92 + 17 * 15.0 - 2, 808, 34, 64), UI.CARD)
 
 	func _gui_input(e: InputEvent) -> void:
 		if _done:
@@ -1224,39 +1357,155 @@ class RubTask extends Control:
 		if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT:
 			_down = e.pressed
 			_last = e.position
+			_at = e.position
+			_paint.queue_redraw()
 		elif e is InputEventMouseMotion and _down:
-			var d: float = e.position.distance_to(_last)
+			_wipe(_last, e.position)
 			_last = e.position
-			if Rect2(130, 410, 460, 460).has_point(e.position):
-				progress = minf(1.0, progress + d / 2600.0)
-				_bar.value = progress
-				if randf() < 0.25:
-					_sparks.append({"p": e.position + Vector2(randf_range(-20, 20), randf_range(-20, 20)), "t": 1.0})
-				_spot.queue_redraw()
-				if progress >= 1.0:
-					_win()
+			_at = e.position
+			_paint.queue_redraw()
+
+	func _wipe(a: Vector2, b: Vector2) -> void:
+		var d := a.distance_to(b)
+		var steps := int(d / 18.0) + 1
+		var hit := false
+		for k in steps:
+			var p := a.lerp(b, float(k + 1) / steps)
+			for s in _spots:
+				if float(s.a) > 0.0 and p.distance_to(s.p) < FINGER + float(s.r) * 0.5:
+					s.a = maxf(0.0, float(s.a) - maxf(d / steps, 6.0) / 70.0)
+					hit = true
+					if float(s.a) == 0.0 and randf() < 0.35:
+						_sparks.append({"p": s.p, "t": 1.0})
+		var left := 0.0
+		for s in _spots:
+			left += float(s.a)
+		progress = 1.0 - left / maxf(1.0, _spots.size())
+		_bar.value = progress
+		if hit and randf() < 0.08:
+			Sfx.vibrate(10)
+		if progress >= 0.9:
+			_win()
 
 	func _process(d: float) -> void:
 		if _sparks.is_empty():
 			return
 		for s in _sparks:
-			s.t = float(s.t) - d * 2.0
+			s.t = float(s.t) - d * 2.2
 		_sparks = _sparks.filter(func(s): return float(s.t) > 0.0)
-		_spot.queue_redraw()
+		_paint.queue_redraw()
 
 	func _win() -> void:
+		if _done:
+			return
 		_done = true
+		_down = false
+		for s in _spots:
+			if float(s.a) > 0.0:
+				_sparks.append({"p": s.p, "t": 1.0})
+			s.a = 0.0
+		_bar.value = 1.0
 		_hint.text = tr("SH_RUB_DONE")
+		_paint.queue_redraw()
 		Sfx.play("win")
 		Sfx.vibrate(40)
 		UI.bump(_bar)
-		get_tree().create_timer(0.6).timeout.connect(func(): _finish(true))
+		get_tree().create_timer(0.7).timeout.connect(func(): _finish(true))
 
 	func _finish(ok: bool) -> void:
 		done.emit(ok)
 
 
-## Shown behind the home screen and the bench when the 3D world module is not available: a simple workshop.
+## Real 3D models in a little scene of their own (the title screen, repair close-ups). Parts are modelled in
+## case coordinates, so several of them make a whole computer; the side panel stays off.
+class PartView extends Control:
+	var paths: Array = []
+	var sway := 0.0
+	var _cam: Camera3D
+	var _pivot: Node3D
+	var _half := Vector2.ZERO
+	var _t := 0.0
+
+	func _init(model_paths: Array = [], sway_angle := 0.0) -> void:
+		paths = model_paths
+		sway = sway_angle
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	func _ready() -> void:
+		var box := SubViewportContainer.new()
+		box.stretch = true
+		box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		box.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		add_child(box)
+		var vp := SubViewport.new()
+		vp.own_world_3d = true
+		vp.transparent_bg = true
+		vp.msaa_3d = Viewport.MSAA_4X
+		box.add_child(vp)
+		var env := Environment.new()
+		env.background_mode = Environment.BG_CLEAR_COLOR
+		env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+		env.ambient_light_color = Color("aeb8b6")
+		env.ambient_light_energy = 0.55
+		var we := WorldEnvironment.new()
+		we.environment = env
+		vp.add_child(we)
+		for l in [[Vector3(-40, 30, 0), Color("fff4e2"), 0.85], [Vector3(-15, -60, 0), Color("bcd2ff"), 0.3], [Vector3(-25, 150, 0), Color("d9ff7a"), 0.35]]:
+			var sun := DirectionalLight3D.new()
+			sun.rotation_degrees = l[0]
+			sun.light_color = l[1]
+			sun.light_energy = l[2]
+			vp.add_child(sun)
+		_pivot = Node3D.new()
+		vp.add_child(_pivot)
+		var holder := Node3D.new()
+		_pivot.add_child(holder)
+		var bounds := AABB()
+		var empty := true
+		for p in paths:
+			if str(p) == "" or not ResourceLoader.exists(str(p)):
+				continue
+			var n: Node3D = (load(str(p)) as PackedScene).instantiate()
+			holder.add_child(n)
+			for side in n.find_children("PANEL*", "Node3D", true, false):
+				(side as Node3D).visible = false
+			for m in n.find_children("*", "MeshInstance3D", true, false):
+				var mi := m as MeshInstance3D
+				if not mi.is_visible_in_tree():
+					continue
+				var box3 := mi.global_transform * mi.get_aabb()
+				bounds = box3 if empty else bounds.merge(box3)
+				empty = false
+		if empty:
+			return
+		holder.position = -bounds.get_center()
+		_cam = Camera3D.new()
+		_cam.projection = Camera3D.PROJECTION_ORTHOGONAL
+		_cam.near = 0.05
+		_cam.far = 20.0
+		vp.add_child(_cam)
+		_cam.look_at_from_position(Vector3(0.62, 0.42, 1.0).normalized() * 4.0, Vector3.ZERO)
+		var inv := _cam.global_transform.basis.inverse()
+		for i in 8:
+			var c := inv * (bounds.get_endpoint(i) - bounds.get_center())
+			_half = Vector2(maxf(_half.x, absf(c.x)), maxf(_half.y, absf(c.y)))
+		resized.connect(_fit)
+		_fit()
+		set_process(sway > 0.0)
+
+	func _fit() -> void:
+		if _cam == null or size.y < 2.0:
+			return
+		var aspect := maxf(0.2, size.x / size.y)
+		_cam.size = maxf(_half.y, _half.x / aspect) * 2.0 * (1.08 if sway == 0.0 else 1.16)
+
+	func _process(d: float) -> void:
+		if _pivot and sway > 0.0 and is_visible_in_tree():
+			_t += d
+			_pivot.rotation.y = sin(_t * 0.55) * sway
+
+
+## Shown behind the home screen and the bench when the 3D world module is not available: a plain dark bench.
 class Backdrop extends Control:
 	var focus := false
 
@@ -1265,48 +1514,13 @@ class Backdrop extends Control:
 		set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
 	func _draw() -> void:
-		var w := size.x
-		var h := size.y
-		draw_rect(Rect2(0, 0, w, h), Color("cfdbec"))
-		var floor_y := 560.0 if focus else h * 0.66
-		# pegboard with tools
-		draw_rect(Rect2(36, 160, w - 72, floor_y - 300), Color("e3d9c4"))
-		var cols := [Color("2f8cff"), Color("f08c00"), Color("22b45e"), Color("8b5cf6"), Color("ef4a52")]
-		var tools := ["wrench", "hammer", "scissors", "ruler", "drill", "brush", "syringe", "magnet"]
-		if not focus:
-			for i in tools.size():
-				var p := Vector2(70 + (i % 4) * 160, 190 + (i / 4) * 130)
-				draw_circle(p + Vector2(30, -6), 6, Color("8a7a58"))
-				draw_texture_rect(Icons.tex(tools[i], 128), Rect2(p, Vector2(64, 64)), false, cols[i % cols.size()].darkened(0.15))
-		# bench top
-		draw_rect(Rect2(0, floor_y, w, h - floor_y), Color("a9754a"))
-		draw_rect(Rect2(0, floor_y, w, 30), Color("d8a46c"))
-		for i in 6:
-			draw_line(Vector2(0, floor_y + 70 + i * 70), Vector2(w, floor_y + 70 + i * 70), Color(0, 0, 0, 0.07), 3.0)
-		_draw_case(Vector2(w * 0.5, floor_y + 14))
-
-	func _draw_case(base: Vector2) -> void:
-		var pc: Dictionary = Game.bench()
-		if pc.is_empty():
+		var floor_y := 560.0 if focus else size.y * 0.66
+		draw_rect(Rect2(Vector2.ZERO, size), UI.BG)
+		draw_rect(Rect2(0, floor_y, size.x, size.y - floor_y), UI.PANEL)
+		draw_rect(Rect2(0, floor_y, size.x, 8), UI.CARD2)
+		if Game.bench().is_empty():
 			return
-		var sz := Vector2(360, 340)
-		var r := Rect2(base - Vector2(sz.x * 0.5, sz.y), sz)
-		var body := UI.shadow_box(Color("2c3550"), 26, 0, 8)
-		draw_style_box(body, r)
-		var glass := r.grow(-18)
-		draw_style_box(UI.box(Color("dbe7f7"), 16, 0), glass)
-		var spots := {"mb": Rect2(20, 20, 200, 210), "cpu": Rect2(90, 50, 74, 74), "cool": Rect2(84, 44, 86, 86),
-			"ram": Rect2(182, 40, 34, 120), "gpu": Rect2(40, 160, 190, 46), "sto": Rect2(246, 216, 66, 58),
-			"psu": Rect2(236, 126, 80, 70)}
-		for cat in ["mb", "cpu", "cool", "ram", "gpu", "sto", "psu"]:
-			if not pc.parts.has(cat):
-				continue
-			var s: Rect2 = spots[cat]
-			var rect := Rect2(glass.position + s.position, s.size)
-			var c: Color = UI.CAT_COLORS[cat]
-			if cat == "cpu" and pc.parts.has("cool"):
-				continue
-			draw_style_box(UI.box(c.darkened(0.15) if cat == "mb" else c, 10, 0), rect)
-			if cat != "mb":
-				var ic := minf(rect.size.x, rect.size.y) * 0.7
-				draw_texture_rect(Icons.tex(str(UI.CAT_ICONS[cat]), 128), Rect2(rect.get_center() - Vector2(ic, ic) * 0.5, Vector2(ic, ic)), false, Color.WHITE)
+		var case_part: Dictionary = (Game.bench().parts as Dictionary).get("case", {})
+		var path: String = PartModels.thumb(str(case_part.get("id", ""))) if not case_part.is_empty() else ""
+		if path != "":
+			draw_texture_rect(load(path), Rect2(size.x * 0.5 - 180, floor_y - 350, 360, 360), false)

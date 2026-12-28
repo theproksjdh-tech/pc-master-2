@@ -1,6 +1,6 @@
 extends BasePanel
-## The smartphone: messenger with the clients' orders, the parts shop (delivery tomorrow or today for a fee),
-## the second-hand market with haggling, and the bank with the debt and the reviews.
+## The smartphone: messenger with the clients' orders, the parts shop "Byte" (delivery tomorrow or today for a
+## fee), the second-hand market with haggling, and the bank with the debt and the reviews.
 ## arg: {"app": "chats"|"shop"|"market"|"bank", "thread": client, "cat": part category}.
 
 const APPS := ["chats", "shop", "market", "bank"]
@@ -9,6 +9,8 @@ const APP_TABS := [["SH_APP_CHATS", "message-circle"], ["SH_APP_SHOP", "shopping
 var app := "chats"
 var thread := ""
 var shop_cat := ""
+## filter chip of a shop category: "" all, "used" second-hand, else a brand
+var brand := ""
 
 
 func _ready() -> void:
@@ -20,17 +22,20 @@ func _ready() -> void:
 
 
 func title() -> String:
-	return who(thread) if thread != "" else "SH_PHONE"
+	if thread != "":
+		return who(thread)
+	if app == "shop":
+		return "SH_SHOPCAT_" + shop_cat.to_upper() if shop_cat != "" else "SH_SHOP_NAME"
+	return "SH_PHONE"
 
 
 func subtitle() -> String:
 	if thread != "":
-		return tr("SH_APP_CHATS")
+		var key := str((Data.CLIENTS.get(thread, {}) as Dictionary).get("who", ""))
+		return tr(key) if key != "" else tr("SH_APP_CHATS")
+	if app == "shop":
+		return tr("SH_SHOP_NAME") if shop_cat != "" else tr("SH_SHOP_PICK")
 	return tr(str(APP_TABS[maxi(0, APPS.find(app))][0]))
-
-
-func accent() -> Color:
-	return Color("22b45e") if app == "chats" else (UI.ACCENT if app == "shop" else (UI.WARN if app == "market" else UI.ACCENT_B))
 
 
 func watch() -> Array:
@@ -42,29 +47,24 @@ func handle_back() -> bool:
 		return true
 	if thread != "":
 		thread = ""
-		_refresh_head()
-		rebuild()
+		scroller.scroll_vertical = 0
+		mark_dirty()
 		return true
 	if app == "shop" and shop_cat != "":
-		shop_cat = ""
-		rebuild()
+		_open_cat("")
 		return true
 	return false
 
 
-func _refresh_head() -> void:
-	var c := accent()
-	(_head.card as PanelContainer).add_theme_stylebox_override("panel", UI.grad_box(c.lightened(0.08), Kit.deep(c, 0.46), 26, 14))
-
-
 func build() -> void:
-	_refresh_head()
 	if thread != "":
 		_build_thread()
 		return
+	if app == "shop" and shop_cat != "":
+		_build_category()
+		return
 	var row := tabs(APP_TABS, APPS.find(app), func(i):
 		app = APPS[i]
-		shop_cat = ""
 		scroller.scroll_vertical = 0
 		mark_dirty())
 	for i in row.get_child_count():
@@ -101,7 +101,7 @@ func _build_chats() -> void:
 		empty_note("SH_NO_CHATS", "message-circle", "SH_NO_CHATS_D")
 		body.add_child(UI.button(tr("SH_WAIT_HOUR"), func():
 			Game.add_time(60)
-			Sfx.play("pop"), UI.ACCENT, 88, 24, "clock"))
+			Sfx.play("pop"), UI.GREEN, 88, 24, "clock"))
 		return
 	for n in names:
 		var id := str(n)
@@ -123,20 +123,22 @@ func _build_chats() -> void:
 		last.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		last.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		v.add_child(last)
+		var mark: Control
 		if str(o.get("stage", "")) == "offer":
-			h.add_child(UI.badge(tr("SH_NEW_ORDER"), UI.GREEN, 18, "sparkles"))
+			mark = UI.badge(tr("SH_NEW_ORDER"), UI.ACCENT, 18, "sparkles")
 		elif main.unread(id) > 0:
-			h.add_child(UI.badge(str(main.unread(id)), UI.DANGER, 20, "message-circle"))
+			mark = UI.badge(str(main.unread(id)), UI.ACCENT, 20, "message-circle")
 		else:
-			h.add_child(UI.icon("chevron-right", UI.MUTED, 34))
+			mark = UI.icon("chevron-right", UI.MUTED, 34)
+		mark.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		h.add_child(mark)
 		body.add_child(t)
 
 
-func _open_thread(who: String) -> void:
-	thread = who
+func _open_thread(client: String) -> void:
+	thread = client
 	scroller.scroll_vertical = 0
-	_head_text()
-	rebuild()
+	mark_dirty()
 
 
 func _build_thread() -> void:
@@ -161,13 +163,13 @@ func _bubble(m: Dictionary, color: Color) -> Control:
 	var text := msg_text(m)
 	var row := UI.hbox(10)
 	var p := PanelContainer.new()
-	var sb := UI.shadow_box(UI.ACCENT if mine else UI.CARD, 22, 14, 2)
+	var sb := UI.box(UI.ACCENT_B if mine else UI.CARD, 22, 14)
 	if mine:
 		sb.corner_radius_bottom_right = 6
 	else:
 		sb.corner_radius_bottom_left = 6
 	p.add_theme_stylebox_override("panel", sb)
-	var l := UI.label(text, 20, Color.WHITE if mine else UI.TEXT, false)
+	var l := UI.label(text, 20, UI.TEXT, false)
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	var w := UI.font_body.get_multiline_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, 470, 20).x
 	l.custom_minimum_size.x = minf(470.0, w + 6.0)
@@ -186,12 +188,12 @@ func _bubble(m: Dictionary, color: Color) -> Control:
 
 func _order_card(o: Dictionary) -> Control:
 	var card := UI.card(UI.CARD, 16, 24)
-	var v := UI.vbox(10)
+	var v := UI.vbox(12)
 	card.add_child(v)
 	var h := UI.hbox(14)
 	v.add_child(h)
 	var type := str(o.get("type", "repair"))
-	h.add_child(disc(order_icon(type), UI.ACCENT, 72))
+	h.add_child(disc(order_icon(type), UI.TEXT, 72))
 	var tv := UI.vbox(1)
 	tv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	tv.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -200,18 +202,20 @@ func _order_card(o: Dictionary) -> Control:
 	tv.add_child(wrap_label(Game.order_symptom(o), 18, UI.MUTED))
 	var req: String = Game.order_requirement(o)
 	if req != "":
-		tv.add_child(wrap_label(req, 18, UI.WARN.darkened(0.2), true))
-	var row := UI.hbox(8)
-	row.add_child(Kit.pill(UI.money(int(o.get("pay", 0))), "coins", Color("e3f6e9"), UI.MONEY, 22))
+		tv.add_child(wrap_label(req, 18, UI.WARN, true))
+	var row := HFlowContainer.new()
+	row.add_theme_constant_override("h_separation", 8)
+	row.add_theme_constant_override("v_separation", 8)
+	row.add_child(Kit.pill(UI.money(int(o.get("pay", 0))), "coins", UI.CARD2, UI.MONEY, 22))
 	if int(o.get("budget", 0)) > 0:
 		row.add_child(UI.badge(tr("SH_BUDGET").format({"v": UI.money(int(o.budget))}), UI.ACCENT, 18, "coins"))
-	row.add_child(UI.badge(tr("SH_DEADLINE").format({"d": int(o.get("deadline", Game.day))}), UI.MUTED, 18, "calendar"))
+	var deadline := int(o.get("deadline", Game.day))
+	row.add_child(UI.badge(tr("SH_DEADLINE").format({"d": deadline}), UI.DANGER if Game.day > deadline else UI.MUTED, 18, "calendar"))
 	v.add_child(row)
 	var stage := str(o.get("stage", ""))
 	if stage == "offer":
 		if not o.get("haggled", false):
-			var more := UI.button(tr("SH_ASK_MORE"), func(): _ask_more(o), UI.CARD, 80, 22, "handshake")
-			v.add_child(more)
+			v.add_child(UI.button(tr("SH_ASK_MORE"), func(): _ask_more(o), UI.CARD2, 80, 22, "handshake"))
 		var bh := UI.hbox(10)
 		v.add_child(bh)
 		var no := UI.button(tr("SH_DECLINE"), func(): _decline(o), UI.CARD2, 92, 24, "x")
@@ -228,7 +232,7 @@ func _order_card(o: Dictionary) -> Control:
 	else:
 		var pc: Dictionary = Game.find_pc(int(o.get("pc", -1)))
 		if not pc.is_empty() and Game.can_deliver(o, pc):
-			var d := UI.button(tr("SH_DELIVER") + " +" + UI.money(int(o.get("pay", 0))), func(): main.deliver_order(o, pc), UI.GREEN, 96, 26, "hand-coins")
+			var d := UI.button("%s   %s" % [tr("SH_DELIVER"), UI.money(int(o.get("pay", 0)))], func(): main.deliver_order(o, pc), UI.GREEN, 96, 28)
 			d.add_to_group("tut:deliver")
 			v.add_child(d)
 		else:
@@ -236,7 +240,7 @@ func _order_card(o: Dictionary) -> Control:
 				var issues: Array = Game.deliver_issues(o, pc)
 				if not issues.is_empty():
 					v.add_child(state_line({"text": tr("SH_LEFT").format({"t": tr(str(issues[0]))}), "color": UI.WARN, "icon": "clipboard-list"}, 18))
-			var b := UI.button(tr("SH_TO_BENCH"), func(): _to_bench(o), UI.ACCENT, 92, 24, "wrench")
+			var b := UI.button(tr("SH_TO_BENCH"), func(): _to_bench(o), UI.GREEN, 92, 26, "wrench")
 			b.add_to_group("tut:tobench")
 			v.add_child(b)
 	return card
@@ -260,7 +264,7 @@ func _ask_more(o: Dictionary) -> void:
 			var r: Dictionary = Game.haggle_order(o, ask)
 			Sfx.play("coin" if str(r.get("result", "")) != "refuse" else "bad")
 			mark_dirty(), UI.CARD2])
-	buttons.append([tr("CANCEL"), func(): pass, UI.CARD2])
+	buttons.append([tr("CANCEL"), func(): pass, UI.CARD])
 	main.dialog(tr("SH_ASK_MORE"), tr("SH_ASK_D").format({"p": UI.money(pay)}), buttons, true, "handshake")
 
 
@@ -298,70 +302,170 @@ func _express_price(id: String) -> int:
 	return Game.new_price(id) + Game.express_fee(id)
 
 
+func _open_cat(cat: String) -> void:
+	shop_cat = cat
+	brand = ""
+	scroller.scroll_vertical = 0
+	mark_dirty()
+
+
+## A good-looking part of the category, for its tile in the shop.
+func _rep_id(cat: String) -> String:
+	var ids: Array = Data.shop_ids(cat).filter(func(i): return PartModels.thumb(str(i)) != "")
+	if ids.is_empty():
+		return ""
+	ids.sort_custom(func(a, b): return _price(str(a)) < _price(str(b)))
+	return str(ids[int((ids.size() - 1) * 0.7)])
+
+
 func _build_shop() -> void:
 	if not Game.deliveries.is_empty():
 		body.add_child(_deliveries_card())
-	if shop_cat == "":
-		var g := GridContainer.new()
-		g.columns = 2
-		g.add_theme_constant_override("h_separation", 10)
-		g.add_theme_constant_override("v_separation", 10)
-		for c in Data.CATS:
-			var cat := str(c)
-			var t := tap_card(func():
-				shop_cat = cat
-				scroller.scroll_vertical = 0
-				mark_dirty(), UI.CARD, 14, 22)
-			t.custom_minimum_size = Vector2(0, 150)
-			t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			t.add_to_group("tut:shopcat:" + cat)
-			var v := UI.vbox(6)
-			v.alignment = BoxContainer.ALIGNMENT_CENTER
-			t.add_child(v)
-			v.add_child(disc(str(UI.CAT_ICONS[cat]), UI.CAT_COLORS[cat], 84))
-			var l := wrap_label(UI.cat_name(cat), 20, UI.TEXT, true)
-			l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-			v.add_child(l)
-			g.add_child(t)
-		body.add_child(g)
-		return
-	var back := UI.button(tr("SH_ALL_CATS"), func():
-		shop_cat = ""
-		mark_dirty(), UI.CARD, 80, 22, "arrow-left")
-	body.add_child(back)
-	body.add_child(section(UI.cat_name(shop_cat)))
-	var ids: Array = Data.shop_ids(shop_cat)
-	ids.sort_custom(func(a, b): return _price(str(a)) < _price(str(b)))
-	var first := true
-	for i in ids:
-		var id := str(i)
-		var t := tap_card(func(): _product(id), UI.CARD, 10, 20)
-		var h := UI.hbox(12)
-		t.add_child(h)
-		h.add_child(UI.thumb(id, 84))
-		var v := UI.vbox(2)
-		v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var g := GridContainer.new()
+	g.columns = 2
+	g.add_theme_constant_override("h_separation", 10)
+	g.add_theme_constant_override("v_separation", 10)
+	for c in Data.CATS:
+		var cat := str(c)
+		var t := tap_card(func(): _open_cat(cat), UI.CARD, 10, 22)
+		t.custom_minimum_size = Vector2(0, 172)
+		t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		t.add_to_group("tut:shopcat:" + cat)
+		var v := UI.vbox(4)
 		v.alignment = BoxContainer.ALIGNMENT_CENTER
-		h.add_child(v)
-		v.add_child(Kit.clamp_lines(wrap_label(Data.short_name(id), 20, UI.TEXT, true), 2))
-		var sp := UI.label(Data.spec(id), 17, UI.MUTED)
-		sp.clip_text = true
-		sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		v.add_child(sp)
-		if _fit_on_bench(id) != "":
-			v.add_child(state_line({"text": tr("SH_NOT_FIT"), "color": UI.DANGER, "icon": "ban"}, 17))
-		elif first and main.current_panel == self and not Game.bench().is_empty():
-			v.add_child(state_line({"text": tr("SH_FITS"), "color": UI.GREEN, "icon": "check"}, 17))
-		h.add_child(Kit.pill(UI.money(_price(id)), "coins", Color("e3f6e9"), UI.MONEY, 21))
-		if first and _fit_on_bench(id) == "":
-			t.add_to_group("tut:product")
+		t.add_child(v)
+		v.add_child(part_picture(_rep_id(cat), cat, 110))
+		var l := wrap_label(tr("SH_SHOPCAT_" + cat.to_upper()), 20, UI.TEXT, true)
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		v.add_child(l)
+		g.add_child(t)
+	body.add_child(g)
+
+
+## True when the computer on the bench misses a part of this kind or has a broken one.
+func _bench_needs(cat: String) -> bool:
+	var pc := Game.bench()
+	if pc.is_empty():
+		return false
+	if not (pc.parts as Dictionary).has(cat):
+		return true
+	var inst: Dictionary = pc.parts[cat]
+	return inst.get("k", false) and inst.get("b", false)
+
+
+## The product shown big: the cheapest one that solves the bench's problem, else the newest.
+func _featured(list: Array) -> Dictionary:
+	if _bench_needs(shop_cat):
+		var best := ""
+		for i in list:
+			if _fit_on_bench(str(i)) == "" and (best == "" or _price(str(i)) < _price(best)):
+				best = str(i)
+		if best != "":
+			return {"id": best, "label": "SH_FEATURED_FITS"}
+	var newest := str(list[0])
+	for i in list:
+		var a := int((Data.parts[i] as Dictionary).get("year", 0))
+		var b := int((Data.parts[newest] as Dictionary).get("year", 0))
+		if a > b or (a == b and _price(str(i)) > _price(newest)):
+			newest = str(i)
+	return {"id": newest, "label": "SH_FEATURED_NEW"}
+
+
+func _build_category() -> void:
+	var ids: Array = Data.shop_ids(shop_cat)
+	var brands: Array = []
+	for i in ids:
+		var b := str((Data.parts[i] as Dictionary).get("brand", ""))
+		if b != "" and not brands.has(b):
+			brands.append(b)
+	brands.sort()
+	var items: Array = [["", tr("SH_ALL")]]
+	for b in brands:
+		items.append([b, b])
+	items.append(["used", tr("SH_USED")])
+	top.add_child(chips(items, brand, func(id: String):
+		brand = id
+		scroller.scroll_vertical = 0
+		mark_dirty()))
+	if brand == "used":
+		_build_used()
+		return
+	var list: Array = ids.filter(func(i): return brand == "" or str((Data.parts[i] as Dictionary).get("brand", "")) == brand)
+	if list.is_empty():
+		empty_note("SH_PICK_EMPTY", "package-open")
+		return
+	var star := _featured(list)
+	body.add_child(_featured_card(str(star.id), str(star.label)))
+	list.erase(star.id)
+	list.sort_custom(func(a, b):
+		var fa := _fit_on_bench(str(a)) == ""
+		var fb := _fit_on_bench(str(b)) == ""
+		return fa if fa != fb else _price(str(a)) < _price(str(b)))
+	var first := _fit_on_bench(str(star.id)) != ""
+	for i in list:
+		var row := _product_row(str(i))
+		if first and _fit_on_bench(str(i)) == "":
+			row.add_to_group("tut:product")
 			first = false
-		body.add_child(t)
+		body.add_child(row)
+
+
+func _featured_card(id: String, label_key: String) -> Control:
+	var t := tap_card(func(): _product(id), UI.CARD2, 18, 26)
+	var h := UI.hbox(6)
+	t.add_child(h)
+	var v := UI.vbox(8)
+	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	v.alignment = BoxContainer.ALIGNMENT_CENTER
+	h.add_child(v)
+	v.add_child(wrap_label(tr(label_key), 18, UI.MUTED, true))
+	v.add_child(Kit.clamp_lines(wrap_label(Data.short_name(id), 32, UI.TEXT, true), 3))
+	v.add_child(Kit.clamp_lines(wrap_label(Data.spec(id), 18, UI.MUTED), 3))
+	if _fit_on_bench(id) != "":
+		v.add_child(state_line({"text": tr("SH_NOT_FIT"), "color": UI.DANGER, "icon": "ban"}, 17))
+	var price := price_button(_price(id), func(): _product(id), 170)
+	price.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	v.add_child(price)
+	var pic := part_picture(id, shop_cat, 280)
+	pic.custom_minimum_size = Vector2(300, 280)
+	pic.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	h.add_child(pic)
+	if _fit_on_bench(id) == "":
+		t.add_to_group("tut:product")
+	return t
+
+
+func _product_row(id: String) -> Control:
+	var t := tap_card(func(): _product(id), UI.CARD, 12, 22)
+	var h := UI.hbox(12)
+	t.add_child(h)
+	var pic := part_picture(id, shop_cat, 104)
+	pic.custom_minimum_size = Vector2(120, 104)
+	h.add_child(pic)
+	var v := UI.vbox(2)
+	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	v.alignment = BoxContainer.ALIGNMENT_CENTER
+	h.add_child(v)
+	v.add_child(Kit.clamp_lines(wrap_label(Data.short_name(id), 20, UI.TEXT, true), 2))
+	v.add_child(Kit.clamp_lines(wrap_label(Data.spec(id), 17, UI.MUTED), 2))
+	if _fit_on_bench(id) != "":
+		v.add_child(state_line({"text": tr("SH_NOT_FIT"), "color": UI.DANGER, "icon": "ban"}, 17))
+	h.add_child(price_button(_price(id), func(): _product(id), 132))
+	return t
+
+
+func _build_used() -> void:
+	var list: Array = Game.used.filter(func(l): return str((Data.parts.get(str(l.get("id", "")), {}) as Dictionary).get("cat", "")) == shop_cat)
+	if list.is_empty():
+		empty_note("SH_MARKET_EMPTY", "tag", "SH_MARKET_EMPTY_D")
+		return
+	for l in list:
+		body.add_child(listing_card(l, true))
 
 
 func _deliveries_card() -> Control:
-	var card := UI.card(Color("fff6dd"), 14, 22)
-	var v := UI.vbox(8)
+	var card := UI.card(UI.CARD, 14, 22)
+	var v := UI.vbox(10)
 	card.add_child(v)
 	var h := UI.hbox(10)
 	h.add_child(UI.icon("truck", UI.WARN, 34))
@@ -369,38 +473,36 @@ func _deliveries_card() -> Control:
 	v.add_child(h)
 	for d in Game.deliveries:
 		var id := str(d.get("id", ""))
-		var when := int(d.get("day", Game.day + 1))
-		v.add_child(wrap_label("%s · %s" % [Data.short_name(id), tr("SH_DAY_N").format({"n": when})], 18, UI.MUTED))
-	var sleep := UI.button(tr("SH_SLEEP"), func(): main._ask_end_day(), UI.ACCENT_B, 80, 22, "bed")
-	v.add_child(sleep)
+		var row := UI.hbox(10)
+		row.add_child(UI.thumb(id, 64))
+		var line := wrap_label("%s · %s" % [Data.short_name(id), tr("SH_DAY_N").format({"n": int(d.get("day", Game.day + 1))})], 18, UI.MUTED)
+		line.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		row.add_child(line)
+		v.add_child(row)
+	v.add_child(UI.button(tr("SH_SLEEP"), func(): main._ask_end_day(), UI.CARD2, 80, 22, "bed"))
 	return card
 
 
 func _product(id: String) -> void:
-	Kit.close_sheet(sheet)
-	sheet = Kit.sheet(self)
-	var v: VBoxContainer = sheet.box
+	var v := new_sheet()
 	var h := UI.hbox(14)
-	h.add_child(UI.thumb(id, 132))
-	var tv := UI.vbox(2)
+	h.add_child(UI.thumb(id, 170))
+	var tv := UI.vbox(4)
 	tv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	tv.alignment = BoxContainer.ALIGNMENT_CENTER
 	h.add_child(tv)
-	tv.add_child(Kit.section(Data.short_name(id), 26))
+	tv.add_child(Kit.section(Data.short_name(id), 28))
 	tv.add_child(wrap_label(Data.spec(id), 19, UI.MUTED))
 	v.add_child(h)
 	var err := _fit_on_bench(id)
 	if not Game.bench().is_empty():
 		v.add_child(state_line({"text": tr(err) if err != "" else tr("SH_FITS"), "color": UI.DANGER if err != "" else UI.GREEN,
 			"icon": "ban" if err != "" else "circle-check"}, 20))
-	var price := _price(id)
-	var ex := _express_price(id)
-	var today := UI.button(tr("SH_BUY_TODAY") + " · " + UI.money(ex), func(): _buy(id, true), UI.GREEN, 100, 26, "zap")
+	var today := UI.button(tr("SH_BUY_TODAY") + " · " + UI.money(_express_price(id)), func(): _buy(id, true), UI.GREEN, 100, 26, "zap")
 	today.add_to_group("tut:buy_today")
 	v.add_child(today)
-	var tomorrow := UI.button(tr("SH_BUY_TOMORROW") + " · " + UI.money(price), func(): _buy(id, false), UI.ACCENT, 96, 24, "truck")
-	v.add_child(tomorrow)
-	v.add_child(UI.button(tr("CLOSE"), func(): Kit.close_sheet(sheet), UI.CARD2, 80, 22))
+	v.add_child(UI.button(tr("SH_BUY_TOMORROW") + " · " + UI.money(_price(id)), func(): _buy(id, false), UI.CARD2, 96, 24, "truck"))
+	v.add_child(UI.button(tr("CLOSE"), func(): Kit.close_sheet(sheet), UI.CARD, 80, 22))
 
 
 func _buy(id: String, express: bool) -> void:
@@ -430,7 +532,7 @@ func _build_bank() -> void:
 	var card := UI.card(UI.CARD, 18, 24)
 	var v := UI.vbox(10)
 	card.add_child(v)
-	var m := UI.hbox(10)
+	var m := UI.hbox(14)
 	m.add_child(disc("coins", UI.MONEY, 68))
 	var mv := UI.vbox(0)
 	mv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -438,16 +540,19 @@ func _build_bank() -> void:
 	mv.add_child(UI.title(UI.money(Game.money), 34, UI.MONEY))
 	m.add_child(mv)
 	v.add_child(m)
-	v.add_child(UI.label(tr("SH_DEBT").format({"v": UI.money(Game.debt)}), 22, UI.DANGER if Game.debt > 0 else UI.GREEN, false, UI.font_bold))
-	v.add_child(UI.bar(clampf(1.0 - float(Game.debt) / Game.START_DEBT, 0.0, 1.0), UI.GREEN, 18))
+	v.add_child(UI.label(tr("SH_DEBT").format({"v": UI.money(Game.debt)}), 22, UI.TEXT, false, UI.font_bold))
+	v.add_child(UI.bar(clampf(1.0 - float(Game.debt) / Game.START_DEBT, 0.0, 1.0), UI.ACCENT, 18))
 	if Game.debt > 0:
 		var h := UI.hbox(10)
-		for amount in [100, Game.debt]:
-			var n: int = mini(amount, Game.debt)
-			var b := UI.button(tr("SH_PAY").format({"v": UI.money(n)}) if amount == 100 else tr("SH_PAY_ALL"), func(): _pay_debt(n), UI.GREEN, 92, 22)
-			b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			b.disabled = Game.money < n
-			h.add_child(b)
+		var some := mini(100, Game.debt)
+		var b := UI.button(tr("SH_PAY").format({"v": UI.money(some)}), func(): _pay_debt(some), UI.GREEN, 92, 22)
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.disabled = Game.money < some
+		h.add_child(b)
+		var all := UI.button(tr("SH_PAY_ALL"), func(): _pay_debt(Game.debt), UI.CARD2, 92, 22)
+		all.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		all.disabled = Game.money < Game.debt
+		h.add_child(all)
 		v.add_child(h)
 	body.add_child(card)
 	body.add_child(section(tr("SH_REVIEWS")))
@@ -458,7 +563,7 @@ func _build_bank() -> void:
 	for r in Game.reviews:
 		sum += float(r.get("stars", 0))
 	var avg := UI.hbox(12)
-	avg.add_child(UI.title("%.1f" % (sum / Game.reviews.size()), 44, UI.WARN))
+	avg.add_child(UI.title("%.1f" % (sum / Game.reviews.size()), 44, UI.GOLD))
 	var sr := stars_row(int(round(sum / Game.reviews.size())), 40)
 	sr.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	avg.add_child(sr)
@@ -470,14 +575,18 @@ func _build_bank() -> void:
 		c.add_child(h)
 		var client := str(r.get("client", ""))
 		h.add_child(UI.avatar(who(client), name_color(client), 60))
-		var tv := UI.vbox(2)
+		var tv := UI.vbox(4)
 		tv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		h.add_child(tv)
-		tv.add_child(UI.label(who(client), 21, UI.TEXT, false, UI.font_bold))
-		var key := str(r.get("text_key", r.get("text", "")))
-		if key != "":
-			tv.add_child(wrap_label(tr(key), 18, UI.MUTED))
-		h.add_child(stars_row(int(r.get("stars", 0)), 22))
+		var head := UI.hbox(8)
+		var n := UI.label(who(client), 21, UI.TEXT, false, UI.font_bold)
+		n.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		head.add_child(n)
+		head.add_child(stars_row(int(r.get("stars", 0)), 20))
+		tv.add_child(head)
+		var said := msg_text(r)
+		if said != "":
+			tv.add_child(wrap_label(said, 18, UI.MUTED))
 		body.add_child(c)
 
 

@@ -126,5 +126,9 @@ S = {
 "FL_CL_LEFT": ["Ещё пыльно: {c}.", "Still dusty: {c}.", "Ще запилено: {c}.", "Aún con polvo: {c}.", "Ainda com pó: {c}.", "Noch staubig: {c}.", "Encore poussiéreux : {c}.", "Hâlâ tozlu: {c}.", "Jeszcze zakurzone: {c}.", "还有灰：{c}。", "まだホコリ：{c}。", "아직 먼지: {c}."],
 "FL_CL_SPARKLE": ["Блестит! Ни пылинки", "Spotless!", "Блищить! Ані порошинки", "¡Impecable!", "Impecável!", "Blitzblank!", "Impeccable !", "Pırıl pırıl!", "Lśni czystością!", "一尘不染！", "ピカピカ！", "먼지 하나 없어요!"],
 "FL_CL_CLEAN": ["Этот ПК и так почти чистый", "This PC has hardly any dust", "Цей ПК і так майже чистий", "Este PC casi no tiene polvo", "Este PC quase não tem pó", "Dieser PC ist kaum staubig", "Ce PC n'a presque pas de poussière", "Bu PC zaten neredeyse temiz", "Ten PC prawie nie ma kurzu", "这台电脑几乎没灰", "このPCはほぼきれいです", "이 PC는 거의 깨끗해요"],
+"PASTE_PEA": ["Капля", "Pea", "Крапля", "Gota", "Gota", "Punkt", "Noisette", "Nokta", "Kropka", "豆粒", "米粒", "콩알"],
+"PASTE_LINE": ["Полоска", "Line", "Смужка", "Línea", "Linha", "Linie", "Ligne", "Çizgi", "Kreska", "一条线", "線", "한 줄"],
+"PASTE_X": ["Крест", "Cross", "Хрест", "Cruz", "Cruz", "Kreuz", "Croix", "Çarpı", "Krzyż", "十字", "バツ印", "X자"],
+"PASTE_SPREAD": ["Размазать", "Spread", "Розмазати", "Extender", "Espalhar", "Verstreichen", "Étaler", "Yay", "Rozsmaruj", "抹开", "塗り広げる", "펴 바르기"],
 }
 DYNAMIC = ["FL_T_INSTALL", "FL_T_REMOVE", "FL_T_CABLES", "FL_T_CLEAN", "FL_T_REPASTE"] + [k for k in S]

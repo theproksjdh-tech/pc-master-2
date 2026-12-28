@@ -8,6 +8,8 @@ const Kit := preload("res://scripts/screens/screen_kit.gd")
 const STEP := {"accept": 1, "pickup": 2, "tobench": 3, "power": 4, "find": 5, "repair": 6, "buy": 6, "install": 6,
 	"sleep": 6, "cables": 6, "clean": 6, "os": 6, "paste": 6, "upgrade": 6, "test": 7, "check": 7, "deliver": 8}
 const STEPS := 8
+const X := 14.0
+const W := 692.0
 
 var main: Control
 var _bubble: PanelContainer
@@ -17,6 +19,7 @@ var _target: Control
 var _t := 0.0
 var _scan := 0.0
 var _shown := ""
+var _has_tip := false
 
 
 static func _tx(key: String) -> String:
@@ -175,25 +178,27 @@ func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_bubble = PanelContainer.new()
-	var sb := UI.shadow_box(UI.CARD, 26, 14, 6)
-	sb.border_color = UI.GOLD
-	sb.set_border_width_all(4)
+	var sb := UI.shadow_box(UI.CARD2, 24, 12, 4)
+	sb.border_color = Color(UI.ACCENT, 0.7)
+	sb.set_border_width_all(2)
 	_bubble.add_theme_stylebox_override("panel", sb)
-	_bubble.position = Vector2(16, 200)
-	_bubble.custom_minimum_size = Vector2(688, 0)
+	_bubble.position = Vector2(X, BasePanel.HEAD_H)
+	_bubble.custom_minimum_size = Vector2(W, 0)
 	add_child(_bubble)
 	var h := UI.hbox(12)
 	_bubble.add_child(h)
-	h.add_child(Kit.disc("lightbulb", UI.GOLD, 64))
+	var bulb := BasePanel.disc("lightbulb", UI.ACCENT, 56)
+	bulb.add_theme_stylebox_override("panel", UI.box(UI.CARD, 18, 0))
+	h.add_child(bulb)
 	var v := UI.vbox(2)
 	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	v.alignment = BoxContainer.ALIGNMENT_CENTER
 	h.add_child(v)
-	_text = UI.label("", 20, UI.TEXT, true, UI.font_bold)
+	_text = UI.label("", 19, UI.TEXT, true, UI.font_bold)
 	v.add_child(_text)
 	_count = UI.label("", 17, UI.MUTED)
 	v.add_child(_count)
-	var skip := UI.icon_button("x", func(): _ask_skip(), UI.CARD2, 80, UI.MUTED)
+	var skip := UI.icon_button("x", func(): _ask_skip(), UI.CARD, 80, UI.MUTED)
 	h.add_child(skip)
 	visible = false
 
@@ -202,10 +207,17 @@ func active() -> bool:
 	return Game.started and not main.shell.get("tut_done", false) and int(Game.stats.get("delivered", 0)) == 0
 
 
+## Height the card takes under the header of an open panel; the panel keeps that much room free.
+func slot_height() -> float:
+	if main == null or main.current_panel == null or not _has_tip or not active():
+		return 0.0
+	return maxf(_bubble.size.y, 104.0) + 8.0
+
+
 func _ask_skip() -> void:
 	main.dialog(tr("SH_SKIP_Q"), tr("SH_SKIP_D"), [[tr("SH_SKIP_YES"), func():
 		main.shell["tut_done"] = true
-		visible = false, UI.ACCENT], [tr("CANCEL"), func(): pass, UI.CARD2]], true, "graduation-cap")
+		visible = false, UI.GREEN], [tr("CANCEL"), func(): pass, UI.CARD2]], true, "graduation-cap")
 
 
 func on_delivered() -> void:
@@ -227,12 +239,14 @@ func _process(d: float) -> void:
 		_scan = 0.12
 		_update()
 	if visible:
+		_place()
 		queue_redraw()
 
 
 func _update() -> void:
 	var a := advice(main)
-	if a.is_empty() or str(a.get("tip", "")) == "":
+	_has_tip = not a.is_empty() and str(a.get("tip", "")) != ""
+	if not _has_tip:
 		visible = false
 		return
 	visible = true
@@ -243,7 +257,6 @@ func _update() -> void:
 		_text.text = tip
 		UI.pop_in(_bubble)
 	_count.text = tr("SH_STEP").format({"n": int(STEP.get(a.id, 1)), "m": STEPS})
-	_place()
 
 
 func _find(targets: Array) -> Control:
@@ -268,63 +281,25 @@ func _find(targets: Array) -> Control:
 	return null
 
 
-## Top edge of the sheet the player is working in, or -1 when the screen is a plain one.
-func _sheet_top() -> float:
-	var panel = main.current_panel
-	if panel == null or not is_instance_valid(panel):
-		return -1.0
-	if Kit.sheet_open(panel.sheet):
-		return size.y - (panel.sheet.panel as Control).size.y
-	if panel.is_sheet():
-		return size.y - float(panel.sheet_height())
-	return -1.0
-
-
+## Under the header of a panel; on the home screen just above the dock.
 func _place() -> void:
-	var h := maxf(_bubble.size.y, 110.0)
-	var y := 150.0
-	var st := _sheet_top()
-	if st >= 0.0:
-		y = maxf(st - h - 16.0, 10.0)
-	elif _target != null and is_instance_valid(_target):
-		var r := _target.get_global_rect()
-		if r.get_center().y > size.y * 0.5:
-			y = r.position.y - h - 52.0
-		else:
-			y = r.end.y + 52.0
-		y = clampf(y, 110.0, size.y - h - 14.0)
-	_bubble.size = Vector2(688, 0)
-	_bubble.position = Vector2(16, y)
+	var h := maxf(_bubble.size.y, 104.0)
+	var y := BasePanel.HEAD_H + 2.0 if main.current_panel != null else size.y - BasePanel.DOCK_H - h - 10.0
+	_bubble.size = Vector2(W, 0)
+	_bubble.position = Vector2(X, y)
 
 
+## A pulsing ring around the thing to tap.
 func _draw() -> void:
 	if _target == null or not is_instance_valid(_target) or not _target.is_visible_in_tree():
 		return
 	var r := _target.get_global_rect()
 	var pulse := absf(sin(_t * 3.2))
-	var sb := StyleBoxFlat.new()
+	var sb := UI.box(Color(0, 0, 0, 0), 26, 0, Color(UI.ACCENT, 0.95), 4)
 	sb.draw_center = false
-	sb.border_color = UI.GOLD
-	sb.set_border_width_all(6)
-	sb.set_corner_radius_all(24)
-	sb.shadow_color = Color(1.0, 0.75, 0.1, 0.55)
-	sb.shadow_size = int(6 + 10 * pulse)
-	draw_style_box(sb, r.grow(4.0 + 5.0 * pulse))
-	# a bouncing arrow next to the target, on the side of the bubble; inside sheets the ring is enough
-	# (an arrow would sit on top of the text)
-	if _sheet_top() >= 0.0:
-		return
-	var br := _bubble.get_global_rect()
-	var cx := clampf(r.get_center().x, 40.0, size.x - 40.0)
-	var down := br.get_center().y < r.get_center().y
-	var tip_y := r.position.y - 14.0 - 8.0 * pulse if down else r.end.y + 14.0 + 8.0 * pulse
-	var base_y := tip_y - 34.0 if down else tip_y + 34.0
-	if br.has_point(Vector2(cx, tip_y)):
-		return
-	var pts := PackedVector2Array([Vector2(cx - 24, base_y), Vector2(cx + 24, base_y), Vector2(cx, tip_y)])
-	draw_colored_polygon(pts, UI.GOLD)
-	pts.append(pts[0])
-	draw_polyline(pts, Color.WHITE, 3.0, true)
+	sb.shadow_color = Color(UI.ACCENT, 0.28)
+	sb.shadow_size = int(4 + 8 * pulse)
+	draw_style_box(sb, r.grow(5.0 + 4.0 * pulse))
 
 
 # ---------------------------------------------------------------- story
@@ -337,8 +312,7 @@ func play_story() -> void:
 
 class Story extends Control:
 	signal done
-	const PAGES := [["house", "SH_STORY_1T", "SH_STORY_1", "2f8cff"], ["coins", "SH_STORY_2T", "SH_STORY_2", "f08c00"],
-		["smartphone", "SH_STORY_3T", "SH_STORY_3", "22b45e"]]
+	const PAGES := [["house", "SH_STORY_1T", "SH_STORY_1"], ["coins", "SH_STORY_2T", "SH_STORY_2"], ["smartphone", "SH_STORY_3T", "SH_STORY_3"]]
 	var page := 0
 	var _box: VBoxContainer
 
@@ -352,8 +326,8 @@ class Story extends Control:
 		add_child(bg)
 		_box = UI.vbox(18)
 		_box.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		_box.offset_left = 36
-		_box.offset_right = -36
+		_box.offset_left = 32
+		_box.offset_right = -32
 		_box.offset_top = 90
 		_box.offset_bottom = -44
 		add_child(_box)
@@ -362,17 +336,16 @@ class Story extends Control:
 	func _show_page() -> void:
 		UI.clear(_box)
 		var p: Array = PAGES[page]
-		var col := Color(str(p[3]))
 		_box.add_child(UI.spacer())
 		var card := UI.card(UI.CARD, 30, 34)
 		var v := UI.vbox(18)
 		card.add_child(v)
-		v.add_child(UI.hero_icon(str(p[0]), col, 220))
+		v.add_child(UI.hero_icon(str(p[0]), UI.ACCENT, 220))
 		var t := UI.title(tr(str(p[1])), 36)
 		t.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		v.add_child(t)
-		var body := UI.label(tr(str(p[2])), 24, UI.TEXT, true)
+		var body := UI.label(tr(str(p[2])), 24, UI.MUTED, true)
 		body.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		v.add_child(body)
 		_box.add_child(card)
@@ -381,7 +354,7 @@ class Story extends Control:
 		dots.alignment = BoxContainer.ALIGNMENT_CENTER
 		for i in PAGES.size():
 			var d := PanelContainer.new()
-			d.add_theme_stylebox_override("panel", UI.box(col if i == page else Color(0.11, 0.16, 0.3, 0.2), 9, 0))
+			d.add_theme_stylebox_override("panel", UI.box(UI.ACCENT if i == page else Color(UI.ACCENT, 0.2), 9, 0))
 			d.custom_minimum_size = Vector2(18 if i != page else 46, 18)
 			dots.add_child(d)
 		_box.add_child(dots)
@@ -391,9 +364,8 @@ class Story extends Control:
 		_box.add_child(next)
 		if not last:
 			var skip := UI.button(tr("SH_STORY_SKIP"), func(): done.emit(), Color(0, 0, 0, 0), 80, 22)
-			skip.add_theme_stylebox_override("normal", StyleBoxEmpty.new())
-			skip.add_theme_stylebox_override("hover", StyleBoxEmpty.new())
-			skip.add_theme_stylebox_override("pressed", StyleBoxEmpty.new())
+			for st in ["normal", "hover", "pressed"]:
+				skip.add_theme_stylebox_override(st, StyleBoxEmpty.new())
 			skip.add_theme_color_override("font_color", UI.MUTED)
 			_box.add_child(skip)
 		UI.pop_in(card)

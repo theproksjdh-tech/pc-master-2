@@ -362,7 +362,7 @@ func _tool_buttons() -> void:
 
 func _paint_tools() -> void:
 	for id in _btns:
-		UI.color_button(_btns[id], UI.ACCENT if id == _tool or id == _pattern else UI.CARD2)
+		UI.color_button(_btns[id], UI.GREEN if id == _tool or id == _pattern else UI.CARD2)
 
 
 func _pattern_buttons() -> void:
@@ -757,8 +757,9 @@ func _draw() -> void:
 	match st:
 		"unplug", "plug":
 			var p := _sp(world.SPOTS.fan_hdr)
-			draw_circle(p, 34 + pulse * 8, Color(UI.GOLD, 0.25))
-			draw_arc(p, 34 + pulse * 8, 0, TAU, 32, UI.GOLD, 4)
+			draw_circle(p, 34 + pulse * 8, Color(UI.GREEN, 0.18))
+			draw_arc(p, 34 + pulse * 8, 0, TAU, 32, Color(UI.DARK, 0.7), 8)
+			draw_arc(p, 34 + pulse * 8, 0, TAU, 32, UI.GREEN, 4)
 			draw_string(UI.font_bold, p + Vector2(-44, -50), "CPU_FAN", HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Color.WHITE)
 		"screws", "screws_in":
 			for k in 4:
@@ -766,17 +767,18 @@ func _draw() -> void:
 				if _screw_done[k]:
 					draw_circle(p, 14, Color(UI.GREEN, 0.9))
 					continue
-				draw_circle(p, 28, Color(1, 1, 1, 0.18))
-				draw_arc(p, 28, 0, TAU, 28, Color(1, 1, 1, 0.7), 3)
+				draw_circle(p, 28, Color(UI.GREEN, 0.14))
+				draw_arc(p, 28, 0, TAU, 28, Color(UI.DARK, 0.7), 7)
+				draw_arc(p, 28, 0, TAU, 28, UI.GREEN, 3)
 				if _screw_hold[k] > 0.0:
 					draw_arc(p, 34, -PI / 2, -PI / 2 + TAU * _screw_hold[k], 28, UI.WARN, 6)
-				draw_string(UI.font_title, p + Vector2(22, -22), str(k + 1), HORIZONTAL_ALIGNMENT_LEFT, -1, 24, UI.GOLD)
+				draw_string(UI.font_title, p + Vector2(22, -22), str(k + 1), HORIZONTAL_ALIGNMENT_LEFT, -1, 24, UI.GREEN)
 		"lift":
 			var c := _sp(world.SOCKET)
 			# circular arrows for the twist, an up arrow for the lift
 			var done_t := clampf(_twist / 2.5, 0.0, 1.0)
-			draw_arc(c, 120, -PI * 0.8, -PI * 0.8 + TAU * 0.75, 40, Color(UI.ACCENT, 0.35), 8)
-			draw_arc(c, 120, -PI * 0.8, -PI * 0.8 + TAU * 0.75 * done_t, 40, UI.GREEN if done_t >= 1.0 else UI.ACCENT, 8)
+			draw_arc(c, 120, -PI * 0.8, -PI * 0.8 + TAU * 0.75, 40, Color(UI.TEXT, 0.25), 8)
+			draw_arc(c, 120, -PI * 0.8, -PI * 0.8 + TAU * 0.75 * done_t, 40, UI.GREEN, 8)
 			if done_t >= 1.0:
 				draw_circle(c, 44 + pulse * 6, Color(UI.GREEN, 0.25))
 				draw_arc(c, 44 + pulse * 6, 0, TAU, 32, UI.GREEN, 4)
@@ -786,8 +788,8 @@ func _draw() -> void:
 		"mount":
 			var c2 := _sp(world.SOCKET)
 			var dn := c2 + Vector2(0, 130 + pulse * 14)
-			draw_line(c2 + Vector2(0, 50), dn, UI.ACCENT, 8)
-			draw_colored_polygon(PackedVector2Array([dn + Vector2(-18, -10), dn + Vector2(18, -10), dn + Vector2(0, 16)]), UI.ACCENT)
+			draw_line(c2 + Vector2(0, 50), dn, UI.GREEN, 8)
+			draw_colored_polygon(PackedVector2Array([dn + Vector2(-18, -10), dn + Vector2(18, -10), dn + Vector2(0, 16)]), UI.GREEN)
 		"paste":
 			# amount gauge with the sweet spot
 			var g := Rect2(40, size.y - 330, size.x - 80, 18)

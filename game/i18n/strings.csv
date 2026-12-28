@@ -693,7 +693,6 @@ SERVICED,{item}: обслуживание выполнено,{item}: serviced,{i
 SERVICED_TAG,обслужена,serviced,обслуговано,mantenida,revisada,gewartet,entretenue,bakımlı,po serwisie,已保养,メンテ済み,정비됨
 SH_ACCEPT,Принять,Accept,Прийняти,Aceptar,Aceitar,Annehmen,Accepter,Kabul et,Przyjmij,接受,受ける,수락
 SH_ALL,Все,All,Усі,Todas,Todas,Alle,Toutes,Tümü,Wszystkie,全部,すべて,전체
-SH_ALL_CATS,Все разделы,All categories,Усі розділи,Todas las categorías,Todas as categorias,Alle Kategorien,Toutes les catégories,Tüm kategoriler,Wszystkie działy,全部分类,カテゴリ一覧,전체 분류
 SH_APP_BANK,Банк,Bank,Банк,Banco,Banco,Bank,Banque,Banka,Bank,银行,銀行,은행
 SH_APP_CHATS,Чаты,Chats,Чати,Chats,Conversas,Chats,Messages,Sohbet,Czaty,消息,チャット,채팅
 SH_APP_MARKET,Барахолка,Used,Барахолка,Usados,Usados,Gebraucht,Occasion,İkinci el,Używane,二手,中古,중고
@@ -763,6 +762,8 @@ SH_EVENT_STORM,Гроза: горят блоки питания,Storm: power sup
 SH_EVENT_VIRUS,Эпидемия вирусов,Virus outbreak,Епідемія вірусів,Brote de virus,Surto de vírus,Viruswelle,Épidémie de virus,Virüs salgını,Epidemia wirusów,病毒爆发,ウイルス大流行,바이러스 유행
 SH_EXPAND,Расширить,Expand,Розширити,Ampliar,Ampliar,Ausbauen,Agrandir,Büyüt,Rozbuduj,扩建,拡張,확장
 SH_EXPANDED,Мастерская стала больше!,Your workshop grew!,Майстерня стала більшою!,¡Taller ampliado!,Sua oficina cresceu!,Werkstatt ausgebaut!,L'atelier s'est agrandi !,Atölyen büyüdü!,Warsztat rozbudowany!,工作室扩建了！,工房が広くなった！,작업실이 커졌어요!
+SH_FEATURED_FITS,Подойдёт к этому ПК,Fits the PC on your bench,Підійде до цього ПК,Compatible con este PC,Serve neste PC,Passt in diesen PC,Compatible avec ce PC,Bu bilgisayara uyar,Pasuje do tego PC,适配当前电脑,このPCに対応,이 PC에 맞음
+SH_FEATURED_NEW,Новинка,New arrival,Новинка,Novedad,Novidade,Neu im Sortiment,Nouveauté,Yeni ürün,Nowość,新品到货,新着,신상품
 SH_FITS,Подходит к этому ПК,Fits this PC,Підходить до цього ПК,Compatible con este PC,Compatível com este PC,Passt zu diesem PC,Compatible avec ce PC,Bu PC'ye uyar,Pasuje do tego PC,适配这台电脑,このPCに対応,이 PC에 맞아요
 SH_FROM_THIS_PC,Стояла в этом ПК,Came from this PC,Стояла в цьому ПК,Salió de este PC,Saiu deste PC,Aus diesem PC,Retirée de ce PC,Bu PC'den çıktı,Wyjęta z tego PC,原装在这台电脑上,このPCから外した,이 PC에서 뺀 부품
 SH_GO,Ехать,Go,Їхати,Ir,Ir,Los,Y aller,Git,Jedź,前往,行く,이동
@@ -821,7 +822,6 @@ SH_NEW,Новая,New,Нова,Nueva,Nova,Neu,Neuve,Yeni,Nowa,全新,新品,새�
 SH_NEW_BUILD,Собрать новый ПК,Build a new PC,Зібрати новий ПК,Montar un PC nuevo,Montar um PC novo,Neuen PC bauen,Monter un nouveau PC,Yeni PC topla,Złóż nowy PC,组装新电脑,新しいPCを組む,새 PC 조립
 SH_NEW_D,Весь прогресс пропадёт,All progress will be lost,Увесь прогрес зникне,Se perderá todo el progreso,Todo o progresso será perdido,Der gesamte Fortschritt geht verloren,Toute la progression sera perdue,Tüm ilerleme silinir,Cały postęp przepadnie,所有进度都会丢失,進行状況はすべて消えます,모든 진행 상황이 사라져요
 SH_NEW_GAME,Новая игра,New game,Нова гра,Nueva partida,Novo jogo,Neues Spiel,Nouvelle partie,Yeni oyun,Nowa gra,新游戏,はじめから,새 게임
-SH_NEW_MSG,{name}: новое сообщение,{name}: new message,{name}: нове повідомлення,{name}: mensaje nuevo,{name}: nova mensagem,{name}: neue Nachricht,{name} : nouveau message,{name}: yeni mesaj,{name}: nowa wiadomość,{name}：新消息,{name}さん：新着メッセージ,{name}: 새 메시지
 SH_NEW_ORDER,Заказ,Job,Замовлення,Encargo,Serviço,Auftrag,Commande,İş,Zlecenie,订单,依頼,주문
 SH_NEW_Q,Начать заново?,Start over?,Почати заново?,¿Empezar de nuevo?,Recomeçar?,Neu anfangen?,Recommencer ?,Baştan başlansın mı?,Zacząć od nowa?,重新开始？,最初からやり直す？,처음부터 시작할까요?
 SH_NEW_YES,Начать заново,Start over,Почати заново,Empezar de nuevo,Recomeçar,Neu anfangen,Recommencer,Baştan başla,Od nowa,重新开始,やり直す,새로 시작
@@ -882,10 +882,12 @@ SH_POST_OK_D,Всё загрузилось,Everything loaded,Усе завант
 SH_POST_SLOW,Грузится очень медленно,It boots very slowly,Вантажиться дуже повільно,Arranca muy lento,Liga muito devagar,Er startet sehr langsam,Démarrage très lent,Çok yavaş açılıyor,Uruchamia się bardzo wolno,启动非常慢,起動がとても遅い,부팅이 매우 느려요
 SH_QUIT,Выйти,Quit,Вийти,Salir,Sair,Beenden,Quitter,Çık,Wyjdź,退出,終了,종료
 SH_QUIT_Q,Выйти из игры?,Quit the game?,Вийти з гри?,¿Salir del juego?,Sair do jogo?,Spiel beenden?,Quitter le jeu ?,Oyundan çıkılsın mı?,Wyjść z gry?,退出游戏？,ゲームを終了する？,게임을 종료할까요?
+SH_READY,Готово к сдаче,Ready to hand over,Готово до здачі,Listo para entregar,Pronto para entregar,Bereit zur Übergabe,Prêt à rendre,Teslime hazır,Gotowe do oddania,可以交付了,引き渡しOK,전달 준비 완료
 SH_REMOVE,Снять,Remove,Зняти,Quitar,Remover,Ausbauen,Retirer,Sök,Wyjmij,拆下,取り外す,분리
 SH_REMOVED,Деталь снята и на складе,Part moved to storage,Деталь знято на склад,Pieza retirada al almacén,Peça removida para o estoque,Teil ins Lager gelegt,Pièce mise en stock,Parça depoya alındı,Część w magazynie,零件已放入仓库,パーツを倉庫へ,부품을 창고로 옮겼어요
 SH_RENT_N,Аренда {v} в день,Rent {v} a day,Оренда {v} на день,Alquiler {v} al día,Aluguel {v} por dia,Miete {v} pro Tag,Loyer {v} par jour,Günlük kira {v},Czynsz {v} dziennie,每天房租 {v},家賃 1日{v},하루 임대료 {v}
 SH_REPAIR,Починить,Repair,Полагодити,Reparar,Consertar,Reparieren,Réparer,Onar,Napraw,维修,修理,수리
+SH_REPASTE,Заменить термопасту,New thermal paste,Замінити термопасту,Cambiar pasta térmica,Trocar pasta térmica,Neue Wärmeleitpaste,Changer la pâte,Termal macunu yenile,Wymień pastę,更换硅脂,グリス塗り替え,서멀 다시 바르기
 SH_REPLACE,Заменить,Replace,Замінити,Cambiar,Trocar,Ersetzen,Remplacer,Değiştir,Wymień,更换,交換,교체
 SH_REVIEWS,Отзывы,Reviews,Відгуки,Reseñas,Avaliações,Bewertungen,Avis,Yorumlar,Opinie,评价,レビュー,후기
 SH_RUB_DONE,Готово!,Done!,Готово!,¡Listo!,Pronto!,Fertig!,Terminé !,Tamam!,Gotowe!,完成！,完了！,완료!
@@ -900,9 +902,22 @@ SH_R_SERVICED,Обслужено,Serviced,Обслужено,Mantenimiento hecho
 SH_SALVAGE,Снять чип,Pull the chip,Зняти чип,Sacar el chip,Retirar o chip,Chip ablösen,Récupérer la puce,Çipi sök,Wylutuj układ,拆下芯片,チップを取る,칩 분리
 SH_SALVAGE_Q,Снять чип? Карта пойдёт на запчасти,Pull the chip? The card gets scrapped,Зняти чип? Карта піде на запчастини,¿Sacar el chip? La tarjeta se desguaza,Retirar o chip? A placa vira sucata,Chip ablösen? Die Karte wird verschrottet,Récupérer la puce ? La carte sera détruite,Çip sökülsün mü? Kart hurda olacak,Wylutować układ? Karta pójdzie na części,拆下芯片？显卡将报废,チップを取る？カードは廃棄になります,칩을 분리할까요? 카드는 폐기돼요
 SH_SELL,Продать {p},Sell {p},Продати {p},Vender {p},Vender {p},Verkaufen {p},Vendre {p},Sat {p},Sprzedaj {p},出售 {p},売る {p},판매 {p}
+SH_SELL_PC,Продать ПК  {p},Sell the PC  {p},Продати ПК  {p},Vender el PC  {p},Vender o PC  {p},PC verkaufen  {p},Vendre le PC  {p},PC'yi sat  {p},Sprzedaj PC  {p},出售电脑  {p},PCを売る  {p},PC 팔기  {p}
+SH_SELL_PC_NEEDS,Сначала ПК должен включаться,The PC has to boot first,Спершу ПК має вмикатися,Antes debe encender,Primeiro ele precisa ligar,Der PC muss erst starten,Il doit d'abord démarrer,Önce PC açılmalı,Najpierw PC musi się włączyć,得先能开机,まず起動できるようにしよう,먼저 부팅돼야 해요
+SH_SELL_PC_Q,Продать этот компьютер?,Sell this computer?,Продати цей комп'ютер?,¿Vender este equipo?,Vender este computador?,Diesen Rechner verkaufen?,Vendre cet ordinateur ?,Bu bilgisayar satılsın mı?,Sprzedać ten komputer?,出售这台电脑？,このPCを売りますか？,이 컴퓨터를 팔까요?
 SH_SELL_Q,Продать деталь?,Sell this part?,Продати деталь?,¿Vender la pieza?,Vender a peça?,Teil verkaufen?,Vendre la pièce ?,Parça satılsın mı?,Sprzedać część?,出售这个零件？,このパーツを売る？,이 부품을 팔까요?
 SH_SELL_YES,Продать,Sell,Продати,Vender,Vender,Verkaufen,Vendre,Sat,Sprzedaj,出售,売る,판매
 SH_SETTINGS,Настройки,Settings,Налаштування,Ajustes,Configurações,Einstellungen,Réglages,Ayarlar,Ustawienia,设置,設定,설정
+SH_SHOPCAT_CASE,Корпуса,Cases,Корпуси,Cajas,Gabinetes,Gehäuse,Boîtiers,Kasalar,Obudowy,机箱,ケース,케이스
+SH_SHOPCAT_COOL,Кулеры,Coolers,Кулери,Disipadores,Coolers,Kühler,Ventirads,Soğutucular,Chłodzenie,散热器,クーラー,쿨러
+SH_SHOPCAT_CPU,Процессоры,Processors,Процесори,Procesadores,Processadores,Prozessoren,Processeurs,İşlemciler,Procesory,处理器,CPU,프로세서
+SH_SHOPCAT_GPU,Видеокарты,Graphics cards,Відеокарти,Gráficas,Placas de vídeo,Grafikkarten,Cartes graphiques,Ekran kartları,Karty graficzne,显卡,グラボ,그래픽 카드
+SH_SHOPCAT_MB,Материнские платы,Motherboards,Материнські плати,Placas base,Placas-mãe,Mainboards,Cartes mères,Anakartlar,Płyty główne,主板,マザーボード,메인보드
+SH_SHOPCAT_PSU,Блоки питания,Power supplies,Блоки живлення,Fuentes,Fontes,Netzteile,Alimentations,Güç kaynakları,Zasilacze,电源,電源ユニット,파워
+SH_SHOPCAT_RAM,Память,Memory,Пам'ять,Memoria RAM,Memória RAM,Speicher,Mémoire,Bellek,Pamięć RAM,内存,メモリ,메모리
+SH_SHOPCAT_STO,Накопители,Drives,Накопичувачі,Discos,Armazenamento,Laufwerke,Stockage,Diskler,Dyski,硬盘,ストレージ,저장장치
+SH_SHOP_NAME,Магазин «Байт»,Byte Store,Магазин «Байт»,Tienda Byte,Loja Byte,Byte-Laden,Boutique Byte,Byte Mağazası,Sklep Byte,字节电脑店,Byteショップ,바이트 상점
+SH_SHOP_PICK,Что ищем?,What do you need?,Що шукаємо?,¿Qué buscas?,O que você procura?,Was brauchst du?,Que cherchez-vous ?,Ne arıyorsun?,Czego szukasz?,想买什么？,何をお探し？,무엇을 찾으세요?
 SH_SKIP_D,Подсказки больше не появятся,Hints will be turned off,Підказки більше не з'являтимуться,No habrá más consejos,As dicas serão desativadas,Keine Hinweise mehr,Les astuces seront désactivées,İpuçları kapatılacak,Podpowiedzi zostaną wyłączone,将关闭提示,ヒントは表示されなくなります,도움말이 꺼져요
 SH_SKIP_Q,Пропустить обучение?,Skip the tutorial?,Пропустити навчання?,¿Saltar el tutorial?,Pular o tutorial?,Anleitung überspringen?,Passer le tutoriel ?,Eğitim atlansın mı?,Pominąć samouczek?,跳过教程？,チュートリアルを飛ばす？,튜토리얼을 건너뛸까요?
 SH_SKIP_YES,Пропустить,Skip,Пропустити,Saltar,Pular,Überspringen,Passer,Atla,Pomiń,跳过,スキップ,건너뛰기
@@ -976,6 +991,7 @@ SH_T_THROTTLE,"Перегрев, частоты падают","Overheating, cloc
 SH_T_VIRUS,Найдены вирусы,Viruses found,Знайдено віруси,Hay virus,Vírus encontrados,Viren gefunden,Virus détectés,Virüs bulundu,Wykryto wirusy,发现病毒,ウイルス検出,바이러스 발견
 SH_UNCHECKED,Не проверена,Not checked,Не перевірена,Sin revisar,Não verificada,Ungeprüft,Non vérifiée,Kontrol edilmedi,Niesprawdzona,未检测,未確認,미확인
 SH_UNLOCKED,Открылось: {list},Unlocked: {list},Відкрито: {list},Desbloqueado: {list},Desbloqueado: {list},Freigeschaltet: {list},Débloqué : {list},Açıldı: {list},Odblokowano: {list},已解锁：{list},解放：{list},잠금 해제: {list}
+SH_USED,Б/у,Used,Вживані,Usados,Usados,Gebraucht,Occasion,İkinci el,Używane,二手,中古,중고
 SH_VIBRO,Вибрация,Vibration,Вібрація,Vibración,Vibração,Vibration,Vibration,Titreşim,Wibracje,振动,バイブ,진동
 SH_WAIT_HOUR,Подождать час,Wait an hour,Почекати годину,Esperar una hora,Esperar uma hora,Eine Stunde warten,Attendre une heure,Bir saat bekle,Poczekaj godzinę,等一小时,1時間待つ,한 시간 기다리기
 SH_WAKE,Доброе утро,Good morning,Доброго ранку,Buenos días,Bom dia,Guten Morgen,Bonjour,Günaydın,Dzień dobry,早上好,おはよう,좋은 아침
