@@ -2255,14 +2255,14 @@ func deliver_issues(order: Dictionary, pc: Dictionary) -> Array:
 	if not ps.has("gpu") and ps.has("cpu") and (not part(ps.cpu).igpu or need.has("gpu")):
 		out.append("ISSUE_NO_GPU")
 	if not out.is_empty():
-		if order.type == "diagnose" and not _fault_found(order, pc):
+		if order.get("type", "") == "diagnose" and not _fault_found(order, pc):
 			out.append("ISSUE_FIND_FAULT")
 		return out
 	if not cables_missing(pc).is_empty():
 		out.append("ISSUE_CABLES")
 	if is_loose(pc):
 		out.append("ISSUE_LOOSE")
-	if order.type == "diagnose":
+	if order.get("type", "") == "diagnose":
 		if not _fault_found(order, pc):
 			out.append("ISSUE_FIND_FAULT")
 		return _as_seen(out, pc)
@@ -2273,14 +2273,14 @@ func deliver_issues(order: Dictionary, pc: Dictionary) -> Array:
 	if _any_fault(pc):
 		out.append("ISSUE_FAULT")
 	var bench := bench_calc(pc)
-	if order.type in ["repair", "upgrade", "build"] and post.ok:
+	if order.get("type", "") in ["repair", "upgrade", "build"] and post.ok:
 		if bench.reboot:
 			out.append("ISSUE_REBOOT")
 		if bench.throttle:
 			out.append("ISSUE_HOT")
 		if bench.artifacts:
 			out.append("ISSUE_ARTIFACTS")
-	match str(order.type):
+	match str(order.get("type", "")):
 		"repair":
 			if order.orig != "" and ps.has(order.cat) and not _good_enough(order.cat, ps[order.cat].id, order.orig):
 				out.append("ISSUE_WEAKER")

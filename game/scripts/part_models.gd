@@ -30,6 +30,8 @@ static func thumb(id: String) -> String:
 	if n == "":
 		return ""
 	var p := THUMBS + n + ".png"
+	if not ResourceLoader.exists(p) and n.ends_with("_x1"):
+		p = THUMBS + n.trim_suffix("_x1") + ".png"
 	return p if ResourceLoader.exists(p) else ""
 
 

@@ -116,6 +116,8 @@ func test_complete() -> void:
 			_flags["film"] = false
 	elif kind == "front":
 		Game.set_sys(pc, "front", true)
+	elif kind == "front":
+		Game.set_sys(pc, "front", true)
 	elif kind == "cables":
 		Game.connect_cables(pc, 1.0)
 		Game.set_sys(pc, "front", true)

@@ -1031,7 +1031,7 @@ func section_free() -> void:
 	var f: Control = Flow.active(main)
 	check(f != null, "front plug opens the pins")
 	if f:
-		f.call("_finish")
+		f.call("test_complete")
 		await frames(100)
 	check(pc.flags.sys.front, "front panel connected")
 	await act("cord")
