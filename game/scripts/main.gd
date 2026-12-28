@@ -26,8 +26,8 @@ const SHELL_CFG := "user://shell.cfg"
 var world: Node3D
 var hud: Control
 var dock: Control
-## The 3D flows (flow.gd): one instance kept by the shell, every job runs in a new one.
-var flow: Node
+## The 3D flows (flow.gd): start() is static, every job is a new instance in the overlay.
+var flow: Script
 var overlay: Control
 var toasts: VBoxContainer
 var current_panel: BasePanel
@@ -164,9 +164,7 @@ func _make_world() -> void:
 	if world != null and ResourceLoader.exists("res://scripts/flow.gd"):
 		var f_script: Script = load("res://scripts/flow.gd")
 		if f_script != null and f_script.can_instantiate():
-			flow = f_script.new()
-			flow.set("main", self)
-			add_child(flow)
+			flow = f_script
 
 
 func _on_part_tapped(cat: String) -> void:
@@ -961,7 +959,7 @@ func _finish_repair(inst: Dictionary, method: String, ok: bool) -> void:
 ## it a short 2D version keeps the game playable. on_done(ok) is called when the work is over.
 func start_flow(kind: String, pc: Dictionary, inst: Dictionary = {}, cat: String = "", on_done := Callable()) -> void:
 	if flow != null:
-		var f: Variant = flow.call("start", kind, pc, inst, cat)
+		var f: Variant = flow.call("start", self, kind, pc, inst, cat)
 		if f is Control and (f as Control).has_signal("done"):
 			(f as Control).connect("done", func(ok: Variant = true):
 				refresh_world()

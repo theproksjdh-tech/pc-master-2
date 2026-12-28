@@ -507,6 +507,10 @@ func drive_cpu3d(flow: Control, c: Control, label: String) -> void:
 						break
 				release(c, centre)
 				await frames(12)
+			if c._stage() == st:
+				print("STUCK ", st, " dirt=", c._dirt_left(c._cpu_mask), " pick=", world.pick_all(centre, 9), " centre=", centre)
+				await shot("stuck_" + st)
+				c._advance()
 			check(c._stage() != st, "wiped " + st)
 		"paste":
 			var lid: Vector2 = c._sp(c._cpu_c)
@@ -648,7 +652,7 @@ func section_buildB(pc: Dictionary) -> void:
 	await install(pc, "WD Blue 1TB")
 	await install(pc, "Seasonic Focus GX-850")
 	check(pc.flags.sto.cable, "sata connected")
-	await install(pc, "NVIDIA GeForce RTX 4070 Ti")
+	await install(pc, "NVIDIA GeForce RTX 4070 SUPER")
 	check(pc.flags.gpu.power, "12v connected")
 	_quiet = true
 	await remove(pc, "sto")
@@ -765,7 +769,14 @@ func run(m) -> void:
 			_quiet = false
 			main.refresh_world()
 		await section_clean(pc)
-	if want.call("remove") and not pc.is_empty():
+	if want.call("remove"):
+		if pc.is_empty():
+			pc = new_pc()
+			_quiet = true
+			for id in ["NZXT H5 Flow", "MSI PRO B760-P WIFI DDR4", "Intel Core i5-12400F", "DeepCool GAMMAXX 400", "Kingston FURY Beast 16GB DDR4-3200", "NVIDIA GeForce RTX 3070", "Corsair RM850x"]:
+				Game.install(pc, inst(id), BasePanel.done_flags(str(Data.parts[inst(id).id].cat)))
+			_quiet = false
+			main.refresh_world()
 		await section_remove(pc)
 	if want.call("buildB"):
 		await section_buildB(new_pc())

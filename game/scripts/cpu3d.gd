@@ -238,7 +238,7 @@ func _restore_overlays() -> void:
 
 ## Paints into a mask around uv: the towel lifts thick paste (leaving a smear), alcohol dissolves the film.
 func _wipe(img: Image, uv: Vector2, tool: String) -> float:
-	var r := (0.16 if tool == "towel" else 0.2) * MS
+	var r := (0.22 if tool == "towel" else 0.26) * MS
 	var cx := uv.x * MS
 	var cy := uv.y * MS
 	var removed := 0.0
@@ -250,15 +250,15 @@ func _wipe(img: Image, uv: Vector2, tool: String) -> float:
 			var k := 1.0 - d * d
 			var c := img.get_pixel(x, y)
 			if tool == "towel":
-				var take := minf(c.r, 0.16 * k)
+				var take := minf(c.r, 0.32 * k)
 				c.r -= take
 				c.g = minf(1.0, c.g + take * 0.5)
 				c.b = maxf(0.0, c.b - 0.1 * k)
 				removed += take
 			else:
-				var t2 := minf(c.g, 0.12 * k)
+				var t2 := minf(c.g, 0.26 * k)
 				c.g -= t2
-				c.r = maxf(0.0, c.r - 0.03 * k)
+				c.r = maxf(0.0, c.r - 0.1 * k)
 				c.b = maxf(0.0, c.b - 0.1 * k)
 				removed += t2
 			img.set_pixel(x, y, c)
@@ -727,8 +727,10 @@ func _process(delta: float) -> void:
 	if st in ["wipe_cpu", "wipe_base"]:
 		var left := _dirt_left(_cpu_mask if st == "wipe_cpu" else _base_mask) if int(_t * 6.0) != int((_t - delta) * 6.0) else -1.0
 		if left >= 0.0:
-			_bar.value = clampf(1.0 - left / 0.9, 0.0, 1.0)
-			if left < 0.035:
+			_bar.value = clampf(1.0 - (left - 0.14) / 0.76, 0.0, 1.0)
+			if left < 0.14:      # nearly clean is clean: the last specks go by themselves
+				(_cpu_mask if st == "wipe_cpu" else _base_mask).fill(Color(0, 0, 0, 0))
+				_dirty = true
 				_advance()
 	if int(_t * 4.0) != int((_t - delta) * 4.0):
 		# the world may refresh part materials (dust) behind our back: keep the paste on top

@@ -259,12 +259,8 @@ func finish_job() -> void:
 		await rub(o)
 		await m.wait(1.6)
 	elif o.has_meta("flow"):
-		# gestures on the 3D model: run the automatic steps (they commit the work) and finish
-		var steps: Array = o.get("_steps")
-		for i in range(int(o.get("_si")), steps.size()):
-			if steps[i].type == "do":
-				(steps[i].fn as Callable).call()
-		o.call("_finish")
+		# gestures on the 3D model: finish like a flawless player
+		o.get_child(0).call("test_complete")
 		await m.wait(1.8)
 	elif o.has_method("_finish"):
 		o.call("_finish")

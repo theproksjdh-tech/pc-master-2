@@ -551,6 +551,10 @@ NOTE_TEST_OK,Тест пройден: {item} в порядке,Test passed: {ite
 NOTE_TOOL,Новый инструмент: {item},New tool: {item},Новий інструмент: {item},Nueva herramienta: {item},Nova ferramenta: {item},Neues Werkzeug: {item},Nouvel outil : {item},Yeni alet: {item},Nowe narzędzie: {item},新工具：{item},新しい工具：{item},새 도구: {item}
 NOTE_USED_ONLY,Такое больше не выпускают: ищи на б/у рынке,No longer made: look on the used market,Такого вже не випускають: шукай на вживаному ринку,Ya no se fabrica: busca de segunda mano,Não é mais fabricado: procure usado,Wird nicht mehr gebaut: gebraucht suchen,Plus fabriqué : cherche d'occasion,Artık üretilmiyor: ikinci elde ara,Już nieprodukowane: szukaj używanych,已停产：去二手市场找,生産終了品。中古で探そう,단종품: 중고에서 찾아보세요
 OK,Понятно,OK,Зрозуміло,Entendido,Entendi,OK,OK,Tamam,OK,好的,OK,확인
+PASTE_LINE,Полоска,Line,Смужка,Línea,Linha,Linie,Ligne,Çizgi,Kreska,一条线,線,한 줄
+PASTE_PEA,Капля,Pea,Крапля,Gota,Gota,Punkt,Noisette,Nokta,Kropka,豆粒,米粒,콩알
+PASTE_SPREAD,Размазать,Spread,Розмазати,Extender,Espalhar,Verstreichen,Étaler,Yay,Rozsmaruj,抹开,塗り広げる,펴 바르기
+PASTE_X,Крест,Cross,Хрест,Cruz,Cruz,Kreuz,Croix,Çarpı,Krzyż,十字,バツ印,X자
 PC_MINE,Мой ПК №{n},My PC #{n},Мій ПК №{n},Mi PC n.º {n},Meu PC nº {n},Mein PC Nr. {n},Mon PC n° {n},PC'm #{n},Mój PC nr {n},我的电脑{n}号,自作PC {n}号,내 PC {n}호
 PLACE_AUCTION,Аукцион,Auction,Аукціон,Subasta,Leilão,Auktion,Vente aux enchères,Açık artırma,Aukcja,拍卖会,オークション,경매장
 PLACE_CLUB,Компьютерный клуб,Gaming club,Комп'ютерний клуб,Cibercafé,Lan house,Gaming-Café,Cybercafé,İnternet kafe,Kafejka internetowa,网吧,ネットカフェ,PC방
