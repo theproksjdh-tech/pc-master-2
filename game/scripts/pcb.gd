@@ -207,7 +207,7 @@ func _lay_mb() -> void:
 	for k in 4:
 		_add("choke", Vector2(160 + k * 52, 66), Vector2(40, 40))
 	for k in 5:
-		_add("cap", Vector2(40 + k * 34, 400), Vector2(24, 24), {"solid": true, "col": Color(0.2, 0.18, 0.26)})
+		_add("cap", Vector2(40 + k * 44, 400), Vector2(28, 28), {"col": Color(0.16, 0.16, 0.2)})
 	for k in 4:
 		_add("dimm", Vector2(410 + k * 34, 250), Vector2(20, 330))
 	_add("atx", Vector2(560, 250), Vector2(28, 110))
@@ -317,6 +317,8 @@ func _draw() -> void:
 		if e.t == "pcb":
 			_d_pcb(e)
 	for e in els:
+		if e.get("hide", false):
+			continue
 		match e.t:
 			"pcb":
 				pass
@@ -324,9 +326,7 @@ func _draw() -> void:
 			"fingers": _d_fingers(e)
 			"port": _d_port(e)
 			"power": _d_power(e)
-			"die":
-				if not e.get("hide", false):
-					_d_die(e)
+			"die": _d_die(e)
 			"vram": _d_chip(e, true)
 			"chip": _d_chip(e, bool(e.get("bga", false)))
 			"mosfet": _d_mosfet(e)
@@ -867,3 +867,558 @@ func _d_gpu_state() -> void:
 		draw_circle(c + Vector2(2, 3), rr, Color(0, 0, 0, 0.25))
 		draw_circle(c, rr, Color(0.55, 0.57, 0.62))
 		draw_circle(c - Vector2(rr * 0.3, rr * 0.3), rr * 0.35, Color(0.85, 0.87, 0.9, 0.6))
+
+
+# ================================================================ repair bench
+
+## Shared base of the repair minigames (solder.gd, service.gd): header, steps, finger input, board close-up,
+## tools, gauges, guides and the result card. Drawing and input use "bench units": the origin is the middle
+## of the work area, the visible field is about x -340..340, y -400..400.
+## A minigame extends this class and overrides _setup, _enter, _press, _drag, _release, _tick, _paint.
+class Bench extends Control:
+	signal done(ok: bool)
+
+	const FLOOR := Color("1f2a2e")
+	const COPPER := Color(0.88, 0.66, 0.32)
+	const TIN := Color(0.62, 0.64, 0.68)
+
+	var mode := ""
+	var inst: Dictionary = {}
+	var points := 5
+	var steps: Array = []
+	var stars := 0
+
+	var _si := 0
+	var _t := 0.0
+	var _st := 0.0            # seconds in the current step
+	var _down := false
+	var _q := Vector2.ZERO    # finger in bench units
+	var _q0 := Vector2.ZERO   # where it was pressed
+	var _mistakes := 0
+	var _loss := 0.0          # quality lost without a mistake
+	var _notes: Array = []
+	var _finished := false
+	var _sent := false
+	var _leave := 0.0
+	var _msg_t := 0.0
+	var _text := ""
+	var _area := Rect2()
+	var _c := Vector2.ZERO
+	var _k := 1.0
+	var _board: Control = null
+	var _eli := -1            # the element under repair
+	var _setup_args: Array = []
+	var _clip: Control
+	var _cv: Control
+	var _head: Control
+	var _count: Label
+	var _info: Label
+	var _prog: ProgressBar
+	var _hearts: Label
+	var _bar: PanelContainer
+	var _tools: HBoxContainer
+	var _btn: Button          # "Done" on the result card
+	var _rng := RandomNumberGenerator.new()
+	var _box := StyleBoxFlat.new()
+	var _hand: Texture2D
+	var _bursts: Array = []
+	var _bottom := 124.0      # room kept for the bottom bar
+	var _guide := false       # first order or "Hints" switched on
+	var _skilled := true      # false: the hand shakes and the margins are tighter
+	var _help_t := 0.0        # the player asked for a hint
+	var _help_btn: Button
+
+	# ---- hooks
+	func _setup() -> void: pass
+	func _enter(_s: String) -> void: pass
+	func _press(_p: Vector2) -> void: pass
+	func _drag(_a: Vector2, _b: Vector2) -> void: pass
+	func _release(_p: Vector2) -> void: pass
+	func _tick(_d: float) -> void: pass
+	func _paint(_o: Control) -> void: pass
+
+	func _ready() -> void:
+		UI.load_fonts()
+		set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		mouse_filter = Control.MOUSE_FILTER_STOP
+		_rng.randomize()
+		_hand = Icons.tex("hand", 96)
+		_guide = bool(Game.call("guide")) if Game.has_method("guide") else true
+		_clip = Control.new()
+		_clip.clip_contents = true
+		_clip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		add_child(_clip)
+		_cv = Control.new()
+		_cv.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_cv.draw.connect(_on_paint)
+		add_child(_cv)
+		var top := UI.mg_header(self)
+		_head = top.get_parent()
+		var h := UI.hbox(10)
+		h.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		top.add_child(h)
+		var tl := UI.title(tr("FIX_M_" + mode.to_upper()), 26)
+		tl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		tl.clip_text = true
+		h.add_child(tl)
+		_hearts = UI.label("", 20, UI.DANGER, false, UI.font_bold)
+		h.add_child(_hearts)
+		_count = UI.label("", 20, UI.MUTED, false, UI.font_bold)
+		h.add_child(_count)
+		_help_btn = UI.icon_button("circle-help", _on_help, UI.CARD2, 64)
+		_help_btn.visible = not _guide
+		h.add_child(_help_btn)
+		h.add_child(UI.icon_button("x", _on_leave, UI.CARD2, 64))
+		_info = UI.label("", 22, UI.TEXT, true, UI.font_bold)
+		_info.custom_minimum_size.y = 58
+		_info.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		top.add_child(_info)
+		_prog = UI.bar(0.0, UI.GREEN, 8)
+		_prog.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		top.add_child(_prog)
+		_bar = PanelContainer.new()
+		_bar.add_theme_stylebox_override("panel", UI.shadow_box(UI.CARD, 24, 12, 4))
+		_bar.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+		_bar.offset_left = 14
+		_bar.offset_right = -14
+		_bar.offset_bottom = -14
+		_bar.grow_vertical = Control.GROW_DIRECTION_BEGIN
+		add_child(_bar)
+		_tools = UI.hbox(8)
+		_bar.add_child(_tools)
+		_bar.visible = false
+		_setup()
+
+	## Puts the part's board under the work area. sign: what a real fault of this kind looks like.
+	func use_board(cat: String, sign: String, type: String, fault: String, focus: float) -> Dictionary:
+		var kind := ""
+		var p: Dictionary = Data.parts.get(str(inst.get("id", "")), {})
+		if p.get("cat", "") == cat:
+			kind = str(p.get("kind", ""))
+		if cat in ["cpu", "mb"]:
+			kind = "pga" if str(p.get("socket", "AM4" if cat == "cpu" else "")) in Data.PGA_SOCKETS else "lga"
+		var f := Game.fault_of(inst) if not inst.is_empty() else fault
+		var real: bool = f != "" and str(Data.FAULT_SIGN.get(f, "")) == sign
+		_setup_args = [cat, kind, int(inst.get("u", _rng.randi() % 9000)) * 7919 + 13, sign if real else "", f if real else ""]
+		_board = _new_board(true)
+		_clip.add_child(_board)
+		for i in _board.els.size():
+			var e: Dictionary = _board.els[i]
+			if e.t == type and (_eli < 0 or (real and str(e.bad) == sign)):
+				_eli = i
+				if real and str(e.bad) == sign:
+					break
+		var el: Dictionary = _board.els[maxi(_eli, 0)]
+		_board.set_meta("focus", focus)
+		return el
+
+	func _new_board(bad: bool) -> Control:
+		var b: Control = load("res://scripts/pcb.gd").new()
+		b.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		b.setup(_setup_args[0], _setup_args[1], _setup_args[2], _setup_args[3] if bad else "", _setup_args[4], false)
+		b.defects = []
+		return b
+
+	func _layout() -> void:
+		var top := _head.position.y + _head.size.y + 12.0
+		_area = Rect2(14, top, size.x - 28, size.y - top - _bottom)
+		_c = _area.get_center()
+		_k = minf(_area.size.x / 690.0, _area.size.y / 820.0)
+		_clip.position = _area.position
+		_clip.size = _area.size
+		_cv.position = Vector2.ZERO
+		_cv.size = size
+		if _board != null:
+			_board.position = -_area.position
+			_board.size = size
+			var e: Dictionary = _board.els[maxi(_eli, 0)]
+			var z: float = float(_board.get_meta("focus", 2.0)) * _k
+			_board.zoom = 3.0
+			_board.xf = Transform2D(0.0, Vector2(z, z), 0.0, _c + _origin() * _k - e.pos * z)
+			_board.queue_redraw()
+		queue_redraw()
+		_begin()
+
+	## Where the repaired element sits, in bench units.
+	func _origin() -> Vector2:
+		return Vector2(0, -70)
+
+	func step() -> String:
+		return str(steps[_si]) if _si < steps.size() else "done"
+
+	## Guide marks and instructions are shown only during the first order, with hints on or when asked for.
+	func tips() -> bool:
+		return _guide or _help_t > 0.0
+
+	func skill(id: String) -> void:
+		_skilled = bool(Game.call("has_skill", id)) if Game.has_method("has_skill") else true
+
+	## A hint on demand; it costs a part of the quality.
+	func _on_help() -> void:
+		if _finished or _help_t > 0.0:
+			return
+		_help_t = 10.0
+		_loss += 0.5
+		say(_text)
+
+	## Where the tool really is: an untrained hand shakes.
+	func tip() -> Vector2:
+		if _skilled:
+			return _q
+		return _q + Vector2(sin(_t * 9.0) + 0.6 * sin(_t * 23.0), cos(_t * 11.0) + 0.6 * sin(_t * 19.0)) * 11.0
+
+	func say(text: String) -> void:
+		_text = text
+		_msg_t = 0.0
+		_info.text = text if tips() else tr("RP_FREE")
+		_info.add_theme_color_override("font_color", UI.TEXT)
+
+	func _begin() -> void:
+		_st = 0.0
+		UI.clear(_tools)
+		_bar.visible = false
+		_count.text = "%d / %d" % [mini(_si + 1, steps.size()), steps.size()] if _guide and steps.size() > 1 else ""
+		_prog.visible = _guide and steps.size() > 1
+		create_tween().tween_property(_prog, "value", float(_si) / maxf(1.0, steps.size()), 0.25)
+		if _si >= steps.size():
+			finish(true)
+		else:
+			_enter(step())
+
+	## The step is complete.
+	func next(at := Vector2.INF) -> void:
+		if _finished:
+			return
+		_down = false
+		if at.is_finite():
+			burst(at)
+		Sfx.play("snap")
+		Sfx.vibrate(25)
+		_si += 1
+		_begin()
+
+	func burst(p: Vector2) -> void:
+		_bursts.append([p, 0.0])
+
+	## Explains what went wrong. A real mistake costs one of three tries.
+	func warn(key: String, mistake := true) -> void:
+		if _finished:
+			return
+		_info.text = tr(key)
+		_info.add_theme_color_override("font_color", UI.DANGER if mistake else UI.WARN)
+		_msg_t = 3.2
+		Sfx.play("bad")
+		if not mistake:
+			return
+		Sfx.vibrate(90)
+		_mistakes += 1
+		_hearts.text = "%d / 3" % _mistakes
+		UI.bump(_hearts)
+		if not _notes.has(key):
+			_notes.append(key)
+		if _mistakes >= 3:
+			finish(false)
+
+	func tool_button(text: String, cb: Callable, icon_name := "", col := UI.CARD2) -> Button:
+		var b := UI.button(text, cb, col, 76, 22, icon_name)
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		_tools.add_child(b)
+		_bar.visible = true
+		return b
+
+	func _on_leave() -> void:
+		if _finished:
+			return
+		if _leave > 0.0:
+			_emit(false)
+			return
+		_leave = 4.0
+		_info.text = tr("RP_LEAVE")
+		_info.add_theme_color_override("font_color", UI.WARN)
+		_msg_t = 4.0
+
+	func cancel() -> void:
+		if _finished:
+			_emit(_mistakes < 3)
+		else:
+			_on_leave()
+
+	func _emit(ok: bool) -> void:
+		if _sent:
+			return
+		_sent = true
+		done.emit(ok)
+
+	func _gui_input(e: InputEvent) -> void:
+		if _finished or _area.size == Vector2.ZERO:
+			return
+		if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT:
+			_q = (e.position - _c) / _k
+			if e.pressed:
+				_down = true
+				_q0 = _q
+				_press(_q)
+			elif _down:
+				_down = false
+				_release(_q)
+		elif e is InputEventMouseMotion and _down:
+			var a := _q
+			_q = (e.position - _c) / _k
+			_drag(a, _q)
+
+	func _process(delta: float) -> void:
+		_t += delta
+		if _area.size == Vector2.ZERO:
+			# the header gets its real height after the first frame
+			if size.x > 0 and _t > 0.0 and _head.size.y > 100:
+				_layout()
+			return
+		if _finished:
+			return
+		delta = minf(delta, 0.05)
+		_st += delta
+		_leave = maxf(0.0, _leave - delta)
+		if _help_t > 0.0:
+			_help_t -= delta
+			if _help_t <= 0.0 and _msg_t <= 0.0:
+				say(_text)
+		if _msg_t > 0.0:
+			_msg_t -= delta
+			if _msg_t <= 0.0:
+				say(_text)
+		_tick(delta)
+		for b in _bursts:
+			b[1] += delta * 2.2
+		while not _bursts.is_empty() and _bursts[0][1] >= 1.0:
+			_bursts.pop_front()
+		_cv.queue_redraw()
+
+	# ---- result
+
+	func finish(ok: bool) -> void:
+		if _finished:
+			return
+		_finished = true
+		_down = false
+		_bar.visible = false
+		stars = 0
+		if ok:
+			stars = 3 if _mistakes == 0 and _loss < 0.5 else (2 if _mistakes <= 1 else 1)
+			Progress.best("repair_%s_stars" % mode, stars)
+			_prog.value = 1.0
+		Sfx.play("win" if ok else "bad")
+		Sfx.vibrate(60)
+		_cv.queue_redraw()
+		var shade := ColorRect.new()
+		shade.color = Color(UI.DARK, 0.75)
+		shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		add_child(shade)
+		var cc := CenterContainer.new()
+		cc.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		add_child(cc)
+		var card := UI.card(UI.PANEL, 24, 28)
+		card.custom_minimum_size.x = 620
+		cc.add_child(card)
+		var v := UI.vbox(16)
+		card.add_child(v)
+		var t := UI.title(tr("RP_FINISHED") if ok else tr("SV_RESULT_BAD"), 30, UI.TEXT if ok else UI.DANGER)
+		t.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		v.add_child(t)
+		if ok:
+			var sr := UI.hbox(10)
+			sr.alignment = BoxContainer.ALIGNMENT_CENTER
+			for k in 3:
+				sr.add_child(UI.icon("star-fill", UI.GOLD if k < stars else UI.OFF, 52))
+			v.add_child(sr)
+			var ql := UI.label(tr(["RP_Q1", "RP_Q2", "RP_Q3"][stars - 1]), 21, UI.MUTED, true)
+			ql.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			v.add_child(ql)
+		if _board != null and _eli >= 0 and _setup_args[3] != "":
+			var row := UI.hbox(12)
+			row.alignment = BoxContainer.ALIGNMENT_CENTER
+			v.add_child(row)
+			row.add_child(_view(tr("RP_BEFORE"), true, false))
+			row.add_child(_view(tr("RP_AFTER"), false, not ok))
+		for n in _notes:
+			var nr := UI.hbox(10)
+			nr.add_child(UI.icon("triangle-alert", UI.WARN, 26))
+			nr.add_child(UI.label(tr(str(n)), 19, UI.TEXT, true))
+			v.add_child(nr)
+		_btn = UI.primary(tr("DONE"), func(): _emit(ok), 80, "check")
+		v.add_child(_btn)
+		UI.pop_in(card)
+
+	func _view(title: String, bad: bool, burnt: bool) -> Control:
+		var v := UI.vbox(6)
+		var clip := Control.new()
+		clip.clip_contents = true
+		clip.custom_minimum_size = Vector2(270, 220)
+		v.add_child(clip)
+		var bg := ColorRect.new()
+		bg.color = FLOOR
+		bg.size = Vector2(270, 220)
+		clip.add_child(bg)
+		var b := _new_board(bad)
+		b.size = Vector2(270, 220)
+		var e: Dictionary = b.els[_eli]
+		if burnt:
+			e["burnt"] = true
+		var z := clampf(150.0 / maxf(e.size.x, e.size.y), 0.5, 4.0)
+		b.zoom = 3.0
+		b.xf = Transform2D(0.0, Vector2(z, z), 0.0, Vector2(135, 110) - e.pos * z)
+		clip.add_child(b)
+		var l := UI.label(title, 19, UI.MUTED)
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		v.add_child(l)
+		return v
+
+	# ---- drawing helpers (bench units)
+
+	func _draw() -> void:
+		draw_rect(Rect2(Vector2.ZERO, size), UI.BG)
+		if _area.size != Vector2.ZERO:
+			rr(self, _area, FLOOR, 24)
+
+	func _on_paint() -> void:
+		if _area.size == Vector2.ZERO:
+			return
+		_cv.draw_set_transform(_c, 0.0, Vector2(_k, _k))
+		_paint(_cv)
+		for b in _bursts:
+			var f: float = b[1]
+			_cv.draw_arc(b[0], 30.0 + f * 70.0, 0, TAU, 32, Color(UI.GREEN, 1.0 - f), 6)
+		_cv.draw_set_transform(Vector2.ZERO)
+
+	## Rounded rectangle; one shared style box, nothing is allocated.
+	func rr(o: CanvasItem, r: Rect2, col: Color, radius := 10, border := Color(0, 0, 0, 0), bw := 0) -> void:
+		_box.bg_color = col
+		_box.set_corner_radius_all(radius)
+		_box.border_color = border
+		_box.set_border_width_all(bw)
+		o.draw_style_box(_box, r)
+
+	func txt(o: Control, p: Vector2, s: String, sz := 20, col := UI.TEXT) -> void:
+		var w := UI.font_bold.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, sz).x
+		o.draw_string(UI.font_bold, p + Vector2(-w * 0.5, sz * 0.36), s, HORIZONTAL_ALIGNMENT_LEFT, -1, sz, col)
+
+	func pill(o: Control, p: Vector2, s: String, sz := 22, col := UI.TEXT) -> void:
+		var w := UI.font_bold.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, sz).x
+		rr(o, Rect2(p - Vector2(w * 0.5 + 14, sz * 0.5 + 9), Vector2(w + 28, sz + 18)), Color(UI.DARK, 0.88), 14)
+		txt(o, p, s, sz, col)
+
+	func ring(o: Control, p: Vector2, r := 48.0) -> void:
+		if not tips():
+			return
+		o.draw_arc(p, r + 5.0 * sin(_t * 6.0), 0, TAU, 40, UI.GREEN, 5, true)
+
+	func _hand_at(o: Control, p: Vector2, a := 1.0) -> void:
+		o.draw_texture_rect(_hand, Rect2(p + Vector2(-26, 2), Vector2(76, 76)), false, Color(0, 0, 0, 0.5 * a))
+		o.draw_texture_rect(_hand, Rect2(p + Vector2(-30, -4), Vector2(76, 76)), false, Color(1, 1, 1, a))
+
+	## Animated pointers; they step aside while the finger works.
+	func show_tap(o: Control, p: Vector2, r := 48.0) -> void:
+		if not tips():
+			return
+		ring(o, p, r)
+		if not _down:
+			_hand_at(o, p + Vector2(0, 12.0 * absf(sin(_t * 4.0))))
+
+	func show_drag(o: Control, a: Vector2, b: Vector2) -> void:
+		if _down or not tips():
+			return
+		o.draw_line(a, b, Color(UI.GREEN, 0.35), 8)
+		var d := (b - a).normalized()
+		var n := Vector2(-d.y, d.x)
+		o.draw_line(b, b - d * 26 + n * 18, UI.GREEN, 7)
+		o.draw_line(b, b - d * 26 - n * 18, UI.GREEN, 7)
+		var f := fmod(_t * 0.7, 1.0)
+		_hand_at(o, a.lerp(b, smoothstep(0.0, 0.75, f)), 1.0 - smoothstep(0.85, 1.0, f))
+
+	func show_circle(o: Control, p: Vector2, r := 60.0) -> void:
+		if not tips():
+			return
+		o.draw_arc(p, r, _t * 4.0, _t * 4.0 + 4.6, 28, UI.GREEN, 6, true)
+		if not _down:
+			_hand_at(o, p + Vector2.from_angle(_t * 4.0) * r)
+
+	## Vertical gauge: green zone lo..hi, red from burn on (all 0..1).
+	func gauge(o: Control, p: Vector2, h: float, v: float, lo: float, hi: float, text: String, burn := 1.0) -> void:
+		var r := Rect2(p, Vector2(40, h))
+		rr(o, r.grow(7), Color(UI.DARK, 0.85), 18)
+		rr(o, r, UI.CARD2, 10)
+		var y := func(x: float) -> float: return r.end.y - h * clampf(x, 0.0, 1.0)
+		var zones := _skilled or tips()
+		if burn < 1.0 and zones:
+			o.draw_rect(Rect2(r.position, Vector2(40, float(y.call(burn)) - r.position.y)), Color(UI.DANGER, 0.7))
+		if zones:
+			o.draw_rect(Rect2(p.x, y.call(hi), 40, float(y.call(lo)) - float(y.call(hi))), Color(UI.GREEN, 0.75))
+		var yy: float = y.call(v)
+		o.draw_rect(Rect2(p.x + 13, yy, 14, r.end.y - yy), UI.WARN if v < hi or not zones else UI.DANGER)
+		o.draw_line(Vector2(p.x - 10, yy), Vector2(p.x + 50, yy), Color.WHITE, 5)
+		pill(o, p + Vector2(20, -30), text, 22)
+
+	func ring_gauge(o: Control, p: Vector2, r: float, v: float, col := UI.GREEN) -> void:
+		o.draw_arc(p, r, 0, TAU, 48, Color(UI.DARK, 0.6), 12)
+		o.draw_arc(p, r, -PI / 2, -PI / 2 + TAU * clampf(v, 0.0, 1.0), 48, col, 9)
+
+	## Copper pad with solder. a: amount (0.6..0.95 is a good fillet, more is a ball), shine 0..1, burnt pads go black.
+	func joint(o: Control, p: Vector2, r: float, a: float, shine: float, heat := 0.0) -> void:
+		if heat > 0.0:
+			for k in 3:
+				o.draw_circle(p, r * (1.3 + k * 0.3) + 4.0 * sin(_t * 5.0 + k), Color(1.0, 0.45, 0.12, 0.16 * heat))
+		o.draw_circle(p, r + 4, Color(0.05, 0.08, 0.06))
+		o.draw_circle(p, r, COPPER)
+		if a <= 0.02:
+			o.draw_circle(p, r * 0.32, Color(0.1, 0.08, 0.06))
+			return
+		var body := TIN.darkened(0.25).lerp(Color(0.86, 0.88, 0.92), shine)
+		var rad := r * clampf(0.45 + a * 0.52, 0.4, 1.35)
+		o.draw_circle(p + Vector2(2, 4), rad, Color(0, 0, 0, 0.35))
+		o.draw_circle(p, rad, body.darkened(0.3))
+		o.draw_circle(p - Vector2(rad, rad) * 0.05, rad * 0.88, body)
+		if a < 1.0:
+			o.draw_circle(p, rad * 0.42, body.darkened(0.18))
+		o.draw_circle(p - Vector2(rad, rad) * 0.33, rad * 0.24, Color(1, 1, 1, 0.25 + 0.7 * shine))
+
+	func smoke(o: Control, p: Vector2) -> void:
+		for k in 5:
+			var f := fmod(_t * 0.8 + k * 0.2, 1.0)
+			o.draw_circle(p + Vector2(sin(_t * 2.0 + k * 1.7) * 16.0 * f, -30 - f * 130.0), 8 + f * 24, Color(0.85, 0.88, 0.9, 0.2 * (1.0 - f)))
+
+	func t_iron(o: Control, p: Vector2) -> void:
+		var d := Vector2(0.62, -0.78)
+		o.draw_line(p, p + d * 40, Color(0.93, 0.7, 0.4), 10)
+		o.draw_line(p + d * 36, p + d * 110, Color(0.72, 0.74, 0.78), 18)
+		o.draw_line(p + d * 108, p + d * 128, Color(0.35, 0.37, 0.4), 34)
+		o.draw_line(p + d * 126, p + d * 300, Color(0.16, 0.18, 0.2), 30)
+		o.draw_line(p + d * 150, p + d * 180, UI.GOLD, 30)
+		o.draw_circle(p, 6, Color(1, 0.85, 0.6))
+
+	func t_air(o: Control, p: Vector2) -> void:
+		for k in 4:
+			var f := fmod(_t * 2.4 + k * 0.25, 1.0)
+			o.draw_arc(p, 12 + f * 62, 0, TAU, 24, Color(1.0, 0.55, 0.25, 0.55 * (1.0 - f)), 5)
+		var d := Vector2(0.5, -0.86)
+		o.draw_line(p + d * 34, p + d * 110, Color(0.75, 0.77, 0.8), 30)
+		o.draw_line(p + d * 108, p + d * 270, Color(0.16, 0.18, 0.2), 50)
+		o.draw_line(p + d * 130, p + d * 145, UI.DANGER, 50)
+
+	func t_braid(o: Control, p: Vector2) -> void:
+		var d := Vector2(0.78, -0.62)
+		o.draw_line(p - d * 26, p + d * 150, Color(0.72, 0.42, 0.18), 32)
+		for k in 9:
+			o.draw_line(p + d * (k * 18 - 18) + Vector2(-9, -11), p + d * (k * 18 - 10) + Vector2(9, 11), Color(0.95, 0.65, 0.35), 4)
+		o.draw_line(p - d * 26, p + d * 20, Color(0.8, 0.82, 0.85), 32)
+
+	func t_tweezers(o: Control, p: Vector2, gap := 40.0) -> void:
+		for s in [-1.0, 1.0]:
+			o.draw_line(p + Vector2(s * gap, 0), p + Vector2(130 + s * 16, -210), Color(0.35, 0.38, 0.42), 15)
+			o.draw_line(p + Vector2(s * gap, 0), p + Vector2(130 + s * 16, -210), Color(0.76, 0.79, 0.83), 9)
+
+	func t_pen(o: Control, p: Vector2, col: Color) -> void:
+		o.draw_line(p, p + Vector2(30, -46), Color(0.8, 0.82, 0.85), 8)
+		o.draw_line(p + Vector2(28, -43), p + Vector2(130, -200), col, 32)
+
+	func seg_dist(p: Vector2, a: Vector2, b: Vector2) -> float:
+		return p.distance_to(Geometry2D.get_closest_point_to_segment(p, a, b))

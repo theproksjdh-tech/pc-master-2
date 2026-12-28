@@ -81,7 +81,7 @@ func _ready() -> void:
 	th.add_child(tl)
 	_lbl = UI.label("", 19, UI.MUTED, false, UI.font_bold)
 	th.add_child(_lbl)
-	_step = UI.label("", 19, UI.TEXT, true, UI.font_bold)
+	_step = UI.label("", 21, UI.TEXT, true, UI.font_bold)
 	top.add_child(_step)
 	var bar := PanelContainer.new()
 	bar.add_theme_stylebox_override("panel", UI.shadow_box(UI.CARD, 26, 12, 4))
@@ -347,10 +347,10 @@ func _check() -> void:
 # ---------------------------------------------------------------- drawing
 
 func _draw() -> void:
-	draw_rect(Rect2(Vector2.ZERO, size), Color("0f1622"))
+	draw_rect(Rect2(Vector2.ZERO, size), UI.BG)
 	if _area.size == Vector2.ZERO:
 		return
-	draw_rect(_area.grow(6), Color("173a58"))
+	draw_rect(_area.grow(6), Color("1f2a2e"))
 
 
 func _reball_rect() -> Rect2:
@@ -426,7 +426,7 @@ func _draw_over() -> void:
 		o.draw_string(UI.font_title, r.position + Vector2(20, 48), tr("SV_RESULT_OK") if ok else tr("SV_RESULT_BAD"), HORIZONTAL_ALIGNMENT_LEFT, 460, 21, UI.GREEN if ok else UI.DANGER)
 		var y := 86.0
 		for n in _notes:
-			o.draw_string(UI.font_bold, r.position + Vector2(20, y), tr(n), HORIZONTAL_ALIGNMENT_LEFT, 460, 17, Color(1, 0.85, 0.5))
+			o.draw_string(UI.font_bold, r.position + Vector2(20, y), tr(n), HORIZONTAL_ALIGNMENT_LEFT, 460, 17, UI.WARN)
 			y += 26.0
 
 
@@ -483,5 +483,5 @@ func _draw_gauge(o: Control) -> void:
 	o.draw_rect(Rect2(g.position.x, g.position.y, g.size.x, ty.call(BURN) - g.position.y), Color(UI.DANGER, 0.6))
 	var fill := Rect2(g.position.x + 8, ty.call(_temp), g.size.x - 16, g.end.y - ty.call(_temp))
 	o.draw_rect(fill, Color(1.0, 0.55, 0.2))
-	o.draw_line(Vector2(g.position.x - 6, ty.call(_base)), Vector2(g.end.x + 6, ty.call(_base)), Color(0.4, 0.7, 1.0), 3)
+	o.draw_line(Vector2(g.position.x - 6, ty.call(_base)), Vector2(g.end.x + 6, ty.call(_base)), UI.TEXT, 3)
 	o.draw_string(UI.font_title, Vector2(g.position.x - 30, g.position.y - 8), "%d°" % int(_temp), HORIZONTAL_ALIGNMENT_LEFT, -1, 22, Color.WHITE)

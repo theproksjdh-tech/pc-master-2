@@ -88,7 +88,7 @@ func _ready() -> void:
 	th.add_child(tl)
 	_lbl = UI.label("", 19, UI.MUTED, false, UI.font_bold)
 	th.add_child(_lbl)
-	_step = UI.label("", 19, UI.TEXT, true, UI.font_bold)
+	_step = UI.label("", 21, UI.TEXT, true, UI.font_bold)
 	top.add_child(_step)
 	var bar := PanelContainer.new()
 	bar.add_theme_stylebox_override("panel", UI.shadow_box(UI.CARD, 26, 12, 4))
@@ -512,10 +512,10 @@ func _check() -> void:
 # ---------------------------------------------------------------- drawing
 
 func _draw() -> void:
-	draw_rect(Rect2(Vector2.ZERO, size), Color("0f1622"))
+	draw_rect(Rect2(Vector2.ZERO, size), UI.BG)
 	if _area.size == Vector2.ZERO:
 		return
-	draw_rect(_area.grow(6), Color("173a58"))
+	draw_rect(_area.grow(6), Color("1f2a2e"))
 	for k in int(_area.size.x / 40) + 1:
 		draw_line(Vector2(_area.position.x + k * 40, _area.position.y - 6), Vector2(_area.position.x + k * 40, _area.end.y + 6), Color(1, 1, 1, 0.04), 1)
 
@@ -544,7 +544,7 @@ func _draw_over() -> void:
 		o.draw_string(UI.font_title, r.position + Vector2(20, 48), tr("SV_RESULT_OK") if ok else tr("SV_RESULT_BAD"), HORIZONTAL_ALIGNMENT_LEFT, 460, 26, UI.GREEN if ok else UI.DANGER)
 		var y := 86.0
 		for n in _notes:
-			o.draw_string(UI.font_bold, r.position + Vector2(20, y), tr(n), HORIZONTAL_ALIGNMENT_LEFT, 460, 17, Color(1, 0.85, 0.5))
+			o.draw_string(UI.font_bold, r.position + Vector2(20, y), tr(n), HORIZONTAL_ALIGNMENT_LEFT, 460, 17, UI.WARN)
 			y += 26.0
 
 

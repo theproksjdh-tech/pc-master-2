@@ -1,7 +1,7 @@
 extends Control
-## Microscope bench: the part's board lies under the lens; slide the lens over it and hold still on
-## anything suspicious to note it. Swollen caps and scorch marks show even to the eye, cracked BGA balls,
-## a blown fuse or flux from an old repair only under real magnification. Then pick how to repair it.
+## Microscope bench: slide the lens over the board, zoom, and pin a mark on whatever looks wrong. The game never says
+## what a mark means and which repair is right: the player looks, compares and decides. Only with Game.guide()
+## (first order, hints on) signs are named and the fitting repair is marked.
 
 signal done(result)
 
@@ -23,6 +23,9 @@ var _lc := Vector2.ZERO
 var _down := false
 var _target := -1
 var _dwell := 0.0
+var _guide := false
+var _marks: Array = []       # board positions pinned by the player
+var _ss := 1.6               # the lens picture is rendered larger than shown, for a sharp macro look
 var _found: Array = []
 var _hint: Label
 var _count: Label
@@ -36,11 +39,12 @@ var _flash_text := ""
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_STOP
+	_guide = bool(Game.call("guide")) if Game.has_method("guide") else true
 	var p: Dictionary = Data.parts[inst.id]
 	_cat = p.cat
 	var has_scope: bool = Game.tools.has("microscope")
 	_zoom = 4.0 if has_scope else 2.4
-	_lr = 170.0 if has_scope else 135.0
+	_lr = 190.0 if has_scope else 150.0
 	var kind := str(p.get("kind", ""))
 	if _cat in ["cpu", "mb"]:
 		kind = "pga" if str(p.get("socket", "")) in Data.PGA_SOCKETS else "lga"
@@ -53,12 +57,12 @@ func _ready() -> void:
 	_board.setup(_cat, kind, int(inst.u) * 7919 + 13, sign, f, int(inst.get("rep", 0)) > 0)
 	# the magnified view renders the same board into a small viewport
 	_vp = SubViewport.new()
-	_vp.size = Vector2i(int(_lr * 2), int(_lr * 2))
+	_vp.size = Vector2i(int(_lr * 2 * _ss), int(_lr * 2 * _ss))
 	_vp.transparent_bg = false
-	_vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	_vp.render_target_update_mode = SubViewport.UPDATE_ONCE
 	add_child(_vp)
 	var bg := ColorRect.new()
-	bg.color = Color("0d131d")
+	bg.color = UI.BG
 	bg.size = Vector2(_vp.size)
 	_vp.add_child(bg)
 	_lb = Board.new()
@@ -68,7 +72,8 @@ func _ready() -> void:
 	_vp.add_child(_lb)
 	_lens = TextureRect.new()
 	_lens.texture = _vp.get_texture()
-	_lens.size = Vector2(_vp.size)
+	_lens.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_lens.size = Vector2(_lr, _lr) * 2.0
 	_lens.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var sm := ShaderMaterial.new()
 	sm.shader = preload("res://shaders/lens.gdshader")
@@ -88,8 +93,8 @@ func _ready() -> void:
 	th.add_child(tl)
 	_count = UI.label("", 20, UI.MUTED, false, UI.font_bold)
 	th.add_child(_count)
-	top.add_child(UI.label(Data.short_name(inst.id), 18, UI.ACCENT, false, UI.font_bold))
-	_hint = UI.label(tr("SCOPE_HINT") if has_scope else tr("LOUPE_HINT"), 17, UI.TEXT, true)
+	top.add_child(UI.label(Data.short_name(inst.id), 19, UI.ACCENT, false, UI.font_bold))
+	_hint = UI.label(tr("RP_SC_HINT"), 20, UI.TEXT, true)
 	top.add_child(_hint)
 	# bottom: what was noted + done
 	var bar := PanelContainer.new()
@@ -107,7 +112,23 @@ func _ready() -> void:
 	bv.add_child(hs)
 	_chips = UI.hbox(6)
 	hs.add_child(_chips)
-	_chips.add_child(UI.label(tr("SCOPE_NOTHING_YET"), 16, UI.MUTED))
+	_chips.add_child(UI.label(tr("SCOPE_NOTHING_YET"), 18, UI.MUTED))
+	var zr := UI.hbox(12)
+	bv.add_child(zr)
+	zr.add_child(UI.icon("search", UI.MUTED, 30))
+	var zs := HSlider.new()
+	zs.min_value = 1.5
+	zs.max_value = 6.0 if has_scope else 2.6
+	zs.step = 0.1
+	zs.value = _zoom
+	zs.custom_minimum_size.y = 64
+	zs.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	zs.value_changed.connect(func(v: float):
+		_zoom = v
+		_lb.zoom = v
+		_place_lens())
+	zr.add_child(zs)
+	zr.add_child(UI.button(tr("RP_SC_MARK"), _mark, UI.CARD2, 68, 20, "map-pin"))
 	var row := UI.hbox(8)
 	bv.add_child(row)
 	var close := UI.button(tr("CLOSE"), func(): _finish(""), UI.CARD2, 62, 19, "x")
@@ -119,7 +140,7 @@ func _ready() -> void:
 
 
 func _layout() -> void:
-	_area = Rect2(10, 200, size.x - 20, size.y - 200 - 180)
+	_area = Rect2(10, 200, size.x - 20, size.y - 200 - 256)
 	_base = minf(_area.size.x / Board.W, _area.size.y / Board.H)
 	var off := _area.get_center() - Vector2(Board.W, Board.H) * 0.5 * _base
 	_board.xf = Transform2D(0.0, Vector2(_base, _base), 0.0, off)
@@ -135,7 +156,8 @@ func _bp(screen: Vector2) -> Vector2:
 func _place_lens() -> void:
 	var s := _base * _zoom
 	var bp := _bp(_lc)
-	_lb.xf = Transform2D(0.0, Vector2(s, s), 0.0, Vector2(_lr, _lr) - bp * s)
+	_lb.xf = Transform2D(0.0, Vector2(s, s) * _ss, 0.0, (Vector2(_lr, _lr) - bp * s) * _ss)
+	_vp.render_target_update_mode = SubViewport.UPDATE_ONCE
 	_lb.queue_redraw()
 	_lens.position = _lc - Vector2(_lr, _lr)
 
@@ -161,6 +183,9 @@ func _process(delta: float) -> void:
 	_t += delta
 	if _area.size == Vector2.ZERO and size.x > 0:
 		_layout()
+	if not _guide:
+		_over.queue_redraw()
+		return
 	_flash = maxf(0.0, _flash - delta)
 	# what sits under the crosshair?
 	var bp := _bp(_lc)
@@ -202,13 +227,13 @@ func _note(i: int) -> void:
 
 
 func _update_count() -> void:
-	_count.text = tr("SCOPE_FOUND_N").format({"n": _found.size()})
+	_count.text = tr("SCOPE_FOUND_N").format({"n": _found.size()}) if _guide else ""
 
 
 func _draw() -> void:
-	draw_rect(Rect2(Vector2.ZERO, size), Color("0d131d"))
+	draw_rect(Rect2(Vector2.ZERO, size), UI.BG)
 	# anti-static work mat
-	var mat := Color("16324a")
+	var mat := Color("1f2a2e")
 	draw_rect(_area.grow(6), mat)
 	for k in int(_area.size.x / 40) + 1:
 		draw_line(Vector2(_area.position.x + k * 40, _area.position.y - 6), Vector2(_area.position.x + k * 40, _area.end.y + 6), Color(1, 1, 1, 0.04), 1)
@@ -226,6 +251,10 @@ func _draw_over() -> void:
 		o.draw_circle(sp, 15, Color(col, 0.9))
 		o.draw_arc(sp, 15, 0, TAU, 20, Color.WHITE, 2)
 		o.draw_string(UI.font_bold, sp + Vector2(-5, 6), str(k + 1), HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color.WHITE)
+	for k in _marks.size():
+		var mp: Vector2 = _board.xf * _marks[k]
+		o.draw_circle(mp, 17, UI.GOLD)
+		o.draw_string(UI.font_bold, mp + Vector2(-6, 7), str(k + 1), HORIZONTAL_ALIGNMENT_LEFT, -1, 20, UI.INK)
 	# lens rim, light ring and crosshair
 	var c := _lc
 	o.draw_arc(c, _lr + 6, 0, TAU, 64, Color(0.05, 0.05, 0.06), 14)
@@ -240,7 +269,7 @@ func _draw_over() -> void:
 	o.draw_arc(c, 26, 0, TAU, 32, aim, 2)
 	for v in [Vector2(1, 0), Vector2(-1, 0), Vector2(0, 1), Vector2(0, -1)]:
 		o.draw_line(c + v * 12, c + v * 40, aim, 2)
-	o.draw_string(UI.font_bold, c + Vector2(_lr * 0.45, _lr - 12), "×%.0f" % (_zoom * 10.0) if _zoom >= 3.0 else "×%.1f" % (_zoom * 2.0), HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(1, 1, 1, 0.7))
+	o.draw_string(UI.font_bold, c + Vector2(_lr * 0.45, _lr - 12), "×%.1f" % _zoom, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(1, 1, 1, 0.7))
 	if _flash > 0.0:
 		var a2 := clampf(_flash, 0.0, 1.0)
 		var w := UI.font_bold.get_string_size(_flash_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 20).x
@@ -248,16 +277,54 @@ func _draw_over() -> void:
 		if r.end.y > size.y - 190:
 			r.position.y = c.y - _lr - 60
 		o.draw_rect(r, Color(0, 0, 0, 0.7 * a2))
-		o.draw_string(UI.font_bold, r.position + Vector2(14, 25), _flash_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Color(1, 0.85, 0.3, a2))
+		o.draw_string(UI.font_bold, r.position + Vector2(14, 25), _flash_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Color(UI.GOLD, a2))
 
 
 # ---------------------------------------------------------------- decision
 
+## Pins the spot under the crosshair; on an existing mark it takes the mark away.
+func _mark() -> void:
+	if _pick != null:
+		return
+	var bp := _bp(_lc)
+	for k in _marks.size():
+		if bp.distance_to(_marks[k]) < 18.0:
+			_marks.remove_at(k)
+			Sfx.play_pitch("click", 0.8)
+			_over.queue_redraw()
+			return
+	if _marks.size() < 9:
+		_marks.append(bp)
+		Sfx.play("pop")
+		Sfx.vibrate(15)
+		_over.queue_redraw()
+
+
+## What the game writes down. Without hints a named fault would give the answer away, so only traces of an old
+## repair that the player really marked count.
+func _signs() -> Array:
+	if _guide:
+		return _found.map(func(d): return d.sign)
+	var out := []
+	for d in _board.defects:
+		if d.sign == "prev_solder" and _zoom >= float(d.zmin) and _marks.any(func(m): return m.distance_to(d.pos) < float(d.r) + 15.0):
+			out.append(d.sign)
+	return out
+
+
+func _fitting() -> Array:
+	var out := []
+	for f in Data.FAULTS:
+		var fd: Dictionary = Data.FAULTS[f]
+		if fd.cat == _cat and _found.any(func(d): return d.sign == Data.FAULT_SIGN.get(f, "")):
+			out.append(fd.fix)
+	return out
+
+
 func _decide() -> void:
 	if _pick != null:
 		return
-	var signs: Array = _found.map(func(d): return d.sign)
-	Game.scope_found(inst, signs)
+	Game.scope_found(inst, _signs())
 	var card := UI.card(UI.PANEL, 20, 24)
 	card.set_anchors_preset(Control.PRESET_CENTER)
 	card.custom_minimum_size = Vector2(640, 0)
@@ -282,9 +349,12 @@ func _decide() -> void:
 		v.add_child(h)
 		if sg != "dust" and sg != "prev_solder":
 			any_fault = true
-	if not any_fault:
+	if not _guide:
+		v.add_child(UI.label(tr("RP_SC_MARKS").format({"n": _marks.size()}), 20, UI.MUTED, true))
+	elif not any_fault:
 		v.add_child(UI.label(tr("SCOPE_CLEAN"), 18, UI.MUTED, true))
 	var methods: Array = Data.REPAIR_METHODS.get(_cat, [])
+	var good := _fitting() if _guide else []
 	if methods.is_empty():
 		v.add_child(UI.label(tr("SCOPE_REPLACE_ONLY"), 18, UI.WARN, true, UI.font_bold))
 	else:
@@ -303,15 +373,17 @@ func _decide() -> void:
 			if locked:
 				label += "\n" + tr("NEED") + ": " + tr("TOOL_" + need.to_upper())
 			var mid: String = m
-			var b := UI.button(label, func(): _finish(mid), UI.CARD2 if locked else UI.CARD, 72, 17, Data.METHOD_ICONS.get(m, "wrench"))
+			var b := UI.button(label, func(): _finish(mid), UI.CARD2, 80, 19, Data.METHOD_ICONS.get(m, "wrench"))
 			b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			b.disabled = locked
+			if m in good and not locked:
+				UI.color_button(b, UI.GREEN)
 			grid.add_child(b)
 	v.add_child(UI.button(tr("SCOPE_NOT_NOW"), func(): _finish(""), UI.CARD2, 60, 19))
 	UI.pop_in(card)
 
 
 func _finish(m: String) -> void:
-	if not _found.is_empty() and _pick == null:
-		Game.scope_found(inst, _found.map(func(d): return d.sign))
+	if (not _found.is_empty() or not _marks.is_empty()) and _pick == null:
+		Game.scope_found(inst, _signs())
 	done.emit({"method": m, "found": _found.map(func(d): return d.sign)})
