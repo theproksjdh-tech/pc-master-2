@@ -528,7 +528,7 @@ static func is_clients(inst: Dictionary) -> bool:
 static func done_flags(cat: String) -> Dictionary:
 	return {
 		"case": {"panel": true}, "mb": {"screws": true}, "cpu": {"ok": true},
-		"cool": {"film": true, "fan": true, "order": true, "paste": true}, "ram": {"dual": true},
+		"cool": {"film": false, "fan": true, "order": true, "paste": true}, "ram": {"dual": true},
 		"gpu": {"screw": true, "power": true}, "sto": {"cable": true},
 		"psu": {"atx": true, "eps": true, "fan_down": true},
 	}.get(cat, {})

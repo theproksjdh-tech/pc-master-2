@@ -5,7 +5,9 @@ extends Node3D
 ## Part models come from res://scripts/part_models.gd (PartModels.path(id)); world_geo.gd builds fallbacks.
 ##
 ## The shell sets `main`; the camera then keeps the PC inside the screen band no panel covers.
-## Room and light colours live in world_geo.gd (ROOM).
+## Rooms: models/rooms/room<Game.home>.glb with its light baked in, dimmed to an evening mood (EVENING);
+## without the file the code-built room of world_geo.gd stands in.
+## The fine state of the computer (screws, latches, loose plugs, panels put aside) comes from bench/things.gd.
 ## Public API: refresh_pc(pc = bench), make_part(id, cat, pc), style_part(...), panel_pane(case_id),
 ## ram_stick(id, x), rebuild(), free_window(), show_ghost(id, cat, pc), hide_ghost(),
 ## remove_part(cat), screen_point(local), set_focus(on), focus_spot(spot, d), focus_point(global, d),
@@ -18,6 +20,9 @@ extends Node3D
 signal part_tapped(cat: String)
 
 const Geo := preload("res://scripts/world_geo.gd")
+const Phys := preload("res://scripts/bench/phys.gd")
+const Things := preload("res://scripts/bench/things.gd")
+const Marks := preload("res://scripts/bench/marks.gd")
 const DUST_SHADER := preload("res://shaders/dust.gdshader")
 
 const MB_Z := -0.08
@@ -85,15 +90,23 @@ var _touches := {}
 var _pinch := 0.0
 var _screen: MeshInstance3D
 var _rim: DirectionalLight3D
+var _home := -1
+var _occluders: Array = []   # [node, centre, radius]: props that step aside when they stand before the camera
+var _glow_mats: Array = []
+var _scenes := {}
+var _shapes := {}            # mesh -> collision shape (parts are rebuilt often, their meshes are shared)
+var _det_sig := ""
+var _stuck_fans := {}        # category -> true: this fan does not turn with the power on
+var _led := ""               # lit debug LED of the board ("CPU", "DRAM", "VGA", "BOOT")
+
+const ROOM_Y := -0.9117      # floor of the baked rooms: their bench top with the mat carries the case feet
+const EVENING := Color(0.62, 0.66, 0.78)
+const LINEAR := BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 
 
 func _ready() -> void:
 	_build_light()
-	var r: Dictionary = Geo.room()
-	room = r.root
-	_screen = r.screen
-	Geo.merge(room)
-	add_child(room)
+	_build_room()
 	pc_root = Node3D.new()
 	pc_root.name = "pc_root"
 	add_child(pc_root)
@@ -120,6 +133,12 @@ func _ready() -> void:
 	_place_camera()
 	if Game.has_signal("pcs_changed"):
 		Game.pcs_changed.connect(refresh_pc)
+	Game.changed.connect(func():
+		if Game.home != _home:
+			_build_room()
+			refresh_pc())
+	if Game.has_signal("decor_changed"):
+		Game.connect("decor_changed", _build_decor)
 	refresh_pc()
 
 
@@ -168,6 +187,151 @@ func _build_light() -> void:
 	add_child(inner)
 
 
+# ---------------------------------------------------------------- the room
+
+func _build_room() -> void:
+	_home = Game.home
+	_occluders.clear()
+	_glow_mats.clear()
+	_screen = null
+	if room != null:
+		remove_child(room)
+		room.queue_free()
+	var path := "res://models/rooms/room%d.glb" % clampi(_home, 0, 4)
+	if not ResourceLoader.exists(path):
+		var r: Dictionary = Geo.room()
+		room = r.root
+		_screen = r.screen
+		Geo.merge(room)
+		add_child(room)
+		return
+	room = Node3D.new()
+	room.name = "room"
+	add_child(room)
+	var base := Node3D.new()
+	base.position.y = ROOM_Y
+	base.name = "base"
+	room.add_child(base)
+	base.add_child(_spawn_prop(path))
+	_prop(base, "workbench", Vector3.ZERO)
+	_prop(base, "esd_mat", Vector3(0.02, 0.9, 0.04))
+	var mon := _prop(base, "monitor", Vector3(-0.63, 0.9, -0.2), 0.42)
+	_occluders.append([mon, Vector3(-0.63, 0.25, -0.2), 0.36])
+	_prop(base, "keyboard", Vector3(-0.6, 0.9, 0.17), 0.12)
+	_prop(base, "mouse", Vector3(-0.32, 0.9, 0.31))
+	var lamp := _prop(base, "lamp", Vector3(0.66, 0.9, -0.27), PI + 0.42)
+	_occluders.append([lamp, Vector3(0.6, 0.25, -0.25), 0.26])
+	_prop(base, "toolbox", Vector3(-0.3, 0.19, 0.0))
+	_prop(base, "chair", Vector3(1.05, 0, 0.75), PI + 0.9)
+	_prop(base, "ipa", Vector3(0.7, 0.9, 0.3))
+	if Game.tools.has("multimeter"):
+		_prop(base, "multimeter", Vector3(0.56, 0.9, 0.25), 0.4)
+	if Game.tools.has("solder"):
+		_prop(base, "soldering", Vector3(0.72, 0.9, 0.08), -0.4)
+	_prop(base, "air_can", Vector3(0.68, 0.9, 0.2))
+	Geo.contact_shadow(room, Vector3(0, ROOM_Y + 0.004, 0.05), Vector2(1.9, 1.1), 0.6)
+	Geo.contact_shadow(room, Vector3(0.0, Geo.FEET_Y + 0.0002, 0.0), Vector2(0.62, 0.36), 0.75).name = "case_shadow"
+	Geo.contact_shadow(room, Vector3(-0.63, ROOM_Y + 0.9008, -0.2), Vector2(0.44, 0.3), 0.5)
+	# a warm pool of light under the desk lamp, the window side stays cool
+	var bulb := OmniLight3D.new()
+	bulb.position = Vector3(0.34, 0.62, 0.02)
+	bulb.light_color = Geo.ROOM.lamp_light
+	bulb.light_energy = 0.55
+	bulb.omni_range = 1.7
+	bulb.omni_attenuation = 1.1
+	room.add_child(bulb)
+	_build_decor()
+
+
+func _prop(base: Node3D, id: String, at: Vector3, turn := 0.0) -> Node3D:
+	var n := _spawn_prop("res://models/props/%s.glb" % id)
+	n.position = at
+	n.rotation.y = turn
+	base.add_child(n)
+	return n
+
+
+## A room or prop model with its special materials: BAKED is unlit and dimmed, *_glow shines, screen shows the PC.
+func _spawn_prop(path: String) -> Node3D:
+	if not _scenes.has(path):
+		_scenes[path] = load(path) if ResourceLoader.exists(path) else null
+	var ps: PackedScene = _scenes[path]
+	var n: Node3D = ps.instantiate() as Node3D if ps != null else null
+	if n == null:
+		return Node3D.new()
+	for c in n.find_children("*", "MeshInstance3D", true, false):
+		var mi: MeshInstance3D = c
+		for s in mi.mesh.get_surface_count():
+			var m := mi.mesh.surface_get_material(s) as BaseMaterial3D
+			if m == null:
+				continue
+			var nm := m.resource_name
+			if nm == "BAKED":
+				var b := m.duplicate() as BaseMaterial3D
+				b.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+				b.albedo_color = EVENING
+				b.texture_filter = LINEAR
+				mi.set_surface_override_material(s, b)
+				mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			elif nm.ends_with("_glow") or nm == "bulb":
+				var g := StandardMaterial3D.new()
+				g.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+				g.albedo_color = m.albedo_color.lerp(Color("ffdca8"), 0.35)
+				mi.set_surface_override_material(s, g)
+				mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			elif nm.begins_with("rgb"):
+				var g := StandardMaterial3D.new()
+				g.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+				g.albedo_color = Color("b9e34a")
+				_glow_mats.append(g)
+				mi.set_surface_override_material(s, g)
+			elif nm == "glass":
+				mi.set_surface_override_material(s, Geo.mat(Color(0.75, 0.85, 0.95, 0.1), 0.05, 0.3))
+			elif nm == "screen":
+				_screen = mi
+	return n
+
+
+## Bought decor, when the game has the list (Data.DECOR with "model", "pos" or a DECOR_LAYOUT floor spot).
+func _build_decor() -> void:
+	if room == null or not "decor" in Game:
+		return
+	var base := room.get_node_or_null("base") as Node3D
+	if base == null:
+		return
+	var old := base.get_node_or_null("decor")
+	if old:
+		base.remove_child(old)
+		old.queue_free()
+	var holder := Node3D.new()
+	holder.name = "decor"
+	base.add_child(holder)
+	var consts: Dictionary = (Data.get_script() as Script).get_script_constant_map()
+	var layout: Dictionary = (consts.get("DECOR_LAYOUT", {}) as Dictionary).get(Game.home, {})
+	var owned: Dictionary = Game.get("decor")
+	for e in consts.get("DECOR", []):
+		var d: Dictionary = e
+		var id := str(d.get("id", ""))
+		var path := "res://models/decor/%s.glb" % str(d.get("model", id))
+		if not owned.has(id) or not ResourceLoader.exists(path):
+			continue
+		var at := Vector3.ZERO
+		var turn := float(d.get("rot", 0.0))
+		if layout.has(id):
+			var l: Array = layout[id]
+			at = Vector3(float(l[0]), 0.0, float(l[1]))
+			turn = float(l[2])
+		elif d.get("pos") is Vector3:
+			at = d.pos
+		else:
+			continue
+		var n := _spawn_prop(path)
+		n.position = at
+		n.rotation.y = turn
+		n.scale = Vector3.ONE * float(d.get("scale", 1.0))
+		holder.add_child(n)
+
+
 # ---------------------------------------------------------------- the PC
 
 ## Shows `which` (or the PC on the bench); only changed parts are rebuilt.
@@ -190,20 +354,67 @@ func refresh_pc(which: Dictionary = {}) -> void:
 			remove_part(cat)
 			continue
 		var fl: Dictionary = (p.get("flags", {}) as Dictionary).get(cat, {})
-		var sig := "%d/%s/%s/%d" % [int(inst.get("u", 0)), inst.id, str(fl), int(inst.get("s", -1))]
+		var sig := "%d/%s/%d/%s/%d/%s/%s" % [int(inst.get("u", 0)), inst.id, int(inst.get("s", -1)), str(inst.get("f", "")),
+			int(inst.get("rep", 0)), str(fl.get("fan_down", "")), str(Phys.ram_slots(p)) if cat == "ram" else ""]
 		if not part_nodes.has(cat) or _sigs.get(cat, "") != sig:
 			remove_part(cat)
 			var n := make_part(inst.id, cat, p)
 			style_part(n, cat, inst.id, inst, fl)
-			if cat == "case":
-				var panel := n.find_child("PANEL", true, false) as Node3D
-				if panel:
-					panel.visible = false   # on the bench the case is open, its insides on show
 			attach(cat, n)
 			part_uids[cat] = int(inst.get("u", 0))
 			_sigs[cat] = sig
 		set_part_dust(cat, float(inst.get("d", 0.0)))
+	_pose_parts()
 	refresh_extras()
+
+
+## Moves what is only held loosely (not clicked in yet), opens latches, shows the closed panel: all without
+## building a model again.
+func _pose_parts() -> void:
+	if part_nodes.has("case"):
+		var panel := (part_nodes["case"] as Node3D).find_child("PANEL", true, false) as Node3D
+		if panel:
+			panel.visible = Phys.panel_on(pc)
+	if part_nodes.has("gpu"):
+		(part_nodes["gpu"] as Node3D).position = Vector3.ZERO if Phys.on(pc, "gpu", "seat", true) else Vector3(0, 0, 0.006)
+	if part_nodes.has("cool"):
+		(part_nodes["cool"] as Node3D).position = Vector3(0, 0, 0.0016) if Phys.bits(pc, "cool", "scr", 15) == 0 else Vector3.ZERO
+	if part_nodes.has("ram"):
+		var ram: Node3D = part_nodes["ram"]
+		var press := Phys.ram_press(pc)
+		var slots := Phys.ram_slots(pc)
+		for i in slots.size():
+			for nm in ["STICK_%d" % (i + 1), "stick%d" % i]:
+				var st := ram.find_child(nm, true, false) as Node3D
+				if st == null:
+					continue
+				if not st.has_meta("home"):
+					st.set_meta("home", st.position)
+				var two := (press >> (i * 2)) & 3
+				st.position = (st.get_meta("home") as Vector3) + Vector3(0, 0, [0.0055, 0.003, 0.003, 0.0][two])
+	var mb: Node3D = part_nodes.get("mb")
+	if mb == null:
+		return
+	_swing(mb, "lever", Vector3(1.9 if Phys.on(pc, "mb", "lever") else 0.0, 0, 0))
+	_swing(mb, "plate", Vector3(-1.75 if Phys.on(pc, "mb", "plate") else 0.0, 0, 0))
+	_swing(mb, "pcie_latch", Vector3(0, 0, 0.7 if Phys.on(pc, "mb", "pl") else 0.0))
+	var rl := Phys.bits(pc, "mb", "rl", 0)
+	for i in 8:
+		_swing(mb, "latch_%s%d" % ["t" if i % 2 == 0 else "b", i / 2], Vector3((-0.6 if i % 2 == 0 else 0.6) if (rl >> i) & 1 == 1 else 0.0, 0, 0))
+	var sink := mb.get_node_or_null("m2sink") as Node3D
+	if sink:
+		sink.visible = Phys.on(pc, "mb", "sink", true)
+
+
+func _swing(mb: Node3D, part_name: String, rot: Vector3) -> void:
+	var n := mb.get_node_or_null(part_name) as Node3D
+	if n == null or n.rotation.is_equal_approx(rot):
+		return
+	if is_inside_tree() and part_uids.get("mb", -1) == mb.get_meta("posed", -2):
+		n.create_tween().tween_property(n, "rotation", rot, 0.14)
+	else:
+		n.rotation = rot
+		mb.set_meta.call_deferred("posed", part_uids.get("mb", -1))
 
 
 ## Builds every part again (after a flow moved latches, covers and the like).
@@ -212,8 +423,9 @@ func rebuild(which: Dictionary = {}) -> void:
 	refresh_pc(which)
 
 
-## Per-item looks of a model: a broken warranty seal, a one-stick kit, sticks put in the wrong slots.
+## Per-item looks of a model: a broken warranty seal, a one-stick kit, sticks put in the wrong slots, traces of faults.
 func style_part(n: Node3D, cat: String, id: String, inst: Dictionary = {}, flags: Dictionary = {}) -> void:
+	Marks.add(n, cat, inst)
 	if cat == "gpu" or cat == "psu":
 		var seal := n.find_child("SEAL", true, false) as Node3D
 		if seal:
@@ -226,12 +438,18 @@ func style_part(n: Node3D, cat: String, id: String, inst: Dictionary = {}, flags
 				if c is Node3D:
 					(c as Node3D).transform = flip * (c as Node3D).transform
 	elif cat == "ram":
+		var slots: Array = flags.get("slots", [])
+		var first := n.find_child("STICK_1", true, false) as Node3D
+		if first and slots.size() > 0:
+			first.position.x += Geo.RAM_X[int(slots[0])] - Geo.RAM_X[1]
 		var second := n.find_child("STICK_2", true, false) as Node3D
 		if second == null:
 			return
+		if slots.size() > 1:
+			second.position.x += Geo.RAM_X[int(slots[1])] - Geo.RAM_X[3]
 		if int((Data.parts.get(id, {}) as Dictionary).get("sticks", 2)) < 2:
 			second.visible = false
-		elif not bool(flags.get("dual", true)):
+		elif not bool(flags.get("dual", true)) and (flags.get("slots", []) as Array).is_empty():
 			second.position.x += Geo.RAM_X[0] - Geo.RAM_X[3]   # both on one channel (A1 + A2)
 
 
@@ -296,19 +514,46 @@ func ram_stick(id: String, x: float) -> Node3D:
 	return out
 
 
-## Rebuilds the cables and the small state visuals (rear covers) from the current flags.
+## Rebuilds the cables and the small state visuals (screws, loose plugs, rear covers) from the current flags.
 func refresh_extras() -> void:
-	drop_extra("cables")
-	if not pc.is_empty():
-		var c: Node3D = Geo.cables(pc)
-		pc_root.add_child(c)
-		extras["cables"] = c
+	var ids := {}
+	for c in pc.get("parts", {}):
+		ids[c] = str(pc.parts[c].id)
+	var sig := str(ids) + str(pc.get("flags", {}))
+	if sig != _det_sig or not extras.has("cables"):
+		_det_sig = sig
+		drop_extra("cables")
+		drop_extra("details")
+		if not pc.is_empty():
+			var c: Node3D = Geo.cables(pc)
+			Geo.merge(c)
+			pc_root.add_child(c)
+			extras["cables"] = c
+			var d := Things.build(pc, self)
+			Geo.merge(d)
+			pc_root.add_child(d)
+			extras["details"] = d
 	if part_nodes.has("case"):
+		var cov := Phys.covers(pc)
 		for i in 2:
 			var cover: Node = part_nodes["case"].find_child("cover%d" % i, true, false)
 			if cover:
-				cover.visible = not part_nodes.has("gpu")
+				cover.visible = (cov >> i) & 1 == 0
+	_find_stuck_fans()
 	_apply_power()
+
+
+## Fans that will not turn although the power is on: no plug, or a dead motor.
+func _find_stuck_fans() -> void:
+	_stuck_fans.clear()
+	var parts: Dictionary = pc.get("parts", {})
+	for pair in [["cool", "cool_fan"], ["gpu", "gpu_fan"], ["psu", "psu_fan"]]:
+		if parts.has(pair[0]) and str(parts[pair[0]].get("f", "")) in [pair[1], "burnt"]:
+			_stuck_fans[pair[0]] = true
+	if parts.has("cool") and not (Phys.on(pc, "cool", "fan") or Phys.on(pc, "cool", "fsys")):
+		_stuck_fans["cool"] = true
+	if parts.has("gpu") and not (Phys.on(pc, "gpu", "seat", true) and Phys.on(pc, "gpu", "power", true)):
+		_stuck_fans["gpu"] = true
 
 
 func drop_extra(key: String) -> void:
@@ -362,7 +607,9 @@ func make_part(id: String, cat: String, p: Dictionary = {}) -> Node3D:
 
 
 func spawn(path: String) -> Node3D:
-	var res := load(path)
+	if not _scenes.has(path):
+		_scenes[path] = load(path)        # kept, so all copies share their meshes and collision shapes
+	var res: Resource = _scenes[path]
 	if res is PackedScene:
 		var n: Node = (res as PackedScene).instantiate()
 		if n is Node3D:
@@ -415,10 +662,14 @@ func _register(n: Node3D, cat: String) -> void:
 	for mi in meshes_of(n):
 		if mi.mesh == null or rotors.any(func(r): return r == mi or r.is_ancestor_of(mi)) or _is_glass(mi, n):
 			continue
-		var shape: ConcavePolygonShape3D = mi.mesh.create_trimesh_shape()
+		var shape: ConcavePolygonShape3D = _shapes.get(mi.mesh)
 		if shape == null:
-			continue
-		shape.backface_collision = true
+			shape = mi.mesh.create_trimesh_shape()
+			if shape == null:
+				continue
+			shape.backface_collision = true
+			if mi.mesh.resource_path != "":
+				_shapes[mi.mesh] = shape
 		_body(mi, shape, cat, null)
 
 
@@ -496,7 +747,7 @@ func blow_fan(rotor: Node3D, speed: float) -> void:
 func _spin_fans(delta: float) -> void:
 	for f in _fans:
 		var d: Dictionary = _fans[f]
-		var want := 26.0 if power else 0.0
+		var want := 26.0 if power and not _stuck_fans.has(d.cat) else 0.0
 		d.speed = move_toward(float(d.speed), want, delta * 14.0)
 		if float(d.speed) <= 0.05 or not is_instance_valid(f):
 			continue
@@ -668,6 +919,7 @@ func focus_point(global_point: Vector3, d: float) -> void:
 
 ## Smoothly turns the camera (setting yaw / pitch directly cancels it).
 func look_from(y: float, p: float) -> void:
+	yaw = y + wrapf(yaw - y, -PI, PI)        # the short way round
 	_ang_to = Vector2(y, p)
 	_ang_on = true
 	_ang_last = Vector2(yaw, pitch)
@@ -688,8 +940,8 @@ func settle() -> void:
 
 func orbit(rel: Vector2) -> void:
 	_ang_on = false
-	yaw = clampf(yaw - rel.x * 0.0065, -1.35, 1.35)
-	pitch = clampf(pitch + rel.y * 0.005, -0.2, 1.15)
+	yaw = wrapf(yaw - rel.x * 0.0065, -PI, PI)          # all the way around the computer
+	pitch = clampf(pitch + rel.y * 0.005, -0.12, 1.3)
 	_last_input = t
 
 
@@ -747,12 +999,21 @@ func _unhandled_input(e: InputEvent) -> void:
 
 func _place_camera() -> void:
 	var tilt := pitch
-	if dist < 0.8 and pivot.y > 0.29 and pivot.z < 0.09 and part_nodes.has("case"):
+	if dist < 0.8 and cos(yaw) > 0.4 and pitch < 0.75 and pivot.y > 0.29 and pivot.z < 0.09 and part_nodes.has("case"):
 		# close-ups near the top stay under the case roof: look in through the open side
 		var reach := (0.11 - pivot.z) / maxf(0.3, cos(yaw))
 		tilt = minf(pitch, atan(maxf(0.0, 0.466 - pivot.y) / reach))
 	var b := Basis.from_euler(Vector3(-tilt, yaw, 0.0), EULER_ORDER_YXZ)
 	var pos := pivot + b * Vector3(0, 0, dist)
+	# stay inside the room
+	var k := 1.0
+	if pos.z < -1.02:
+		k = minf(k, (-1.02 - pivot.z) / (pos.z - pivot.z))
+	if pos.x < -1.8:
+		k = minf(k, (-1.8 - pivot.x) / (pos.x - pivot.x))
+	if pos.y < 0.012:
+		k = minf(k, (0.012 - pivot.y) / minf(-0.001, pos.y - pivot.y)) if pivot.y > 0.012 else k
+	pos = pivot + (pos - pivot) * k
 	if _shake > 0.0:
 		pos += b * Vector3(randf_range(-1, 1), randf_range(-1, 1), 0) * _shake * 0.008
 	cam.transform = Transform3D(b, pos)
@@ -789,12 +1050,18 @@ func _process(delta: float) -> void:
 		_mask_tex.update(_mask)
 
 
-## Close-ups look into the case: the roof or front wall between the camera and the parts is hidden.
+## Close-ups look into the case: the roof or front wall between the camera and the parts is hidden. Props that
+## come between the camera and the computer step aside too.
 func _hide_walls() -> void:
+	var eye := Vector2(cam.position.x, cam.position.z)
+	var aim := Vector2(pivot.x, pivot.z)
+	for o in _occluders:
+		var at := Vector2(o[1].x, o[1].z)
+		(o[0] as Node3D).visible = at.distance_to(Geometry2D.get_closest_point_to_segment(at, eye, aim)) > float(o[2]) or eye.distance_to(aim) < 0.3
 	var c: Node3D = part_nodes.get("case")
 	if c == null or not is_instance_valid(c):
 		return
-	var close := dist < 0.75
+	var close := dist < 0.75 and not Phys.panel_on(pc)
 	var top: Node3D = c.get_node_or_null("wall_top")
 	if top:
 		top.visible = not (close and cam.position.y > 0.47)
@@ -892,12 +1159,48 @@ func _apply_power() -> void:
 		if mi.has_meta("led"):
 			var c: Color = mi.get_meta("led")
 			mi.material_override = Geo.mat(c, 0.3, 0.0, 2.2 if power else 0.0)
-	if _screen:
-		_screen.material_override = Geo.mat(Color("2b6fd6") if power else Color("0c1220"), 0.15, 0.3, 0.9 if power else 0.0)
+		elif mi.has_meta("dbg"):
+			var c2: Color = mi.get_meta("dbg")
+			var lit: bool = power and _led != "" and str(mi.name) == "led_" + _led
+			mi.material_override = Geo.mat(c2, 0.3, 0.0, 4.0) if lit else Geo.mat(c2.darkened(0.72), 0.3)
+	if not power:
+		set_screen("")
+
+
+## The little lights at the edge of the board ("" = all dark).
+func set_led(which: String) -> void:
+	_led = which
+	_apply_power()
+
+
+## The monitor on the bench glows in the colour of what it shows: "", "none", "text", "blue", "desktop", "bad".
+func set_screen(what: String) -> void:
+	if _screen == null or not is_instance_valid(_screen):
+		return
+	var c: Color = {"none": Color("11161b"), "text": Color("20262c"), "blue": Color("1d5fd0"), "desktop": Color("2f7f9d"), "bad": Color("8a3a7c")}.get(what, Color("07090c"))
+	_screen.material_override = Geo.mat(c, 0.2, 0.0, 1.0 if what in ["blue", "desktop", "bad", "text"] else 0.0)
+
+
+## Smoke rises from a part ("" = the power supply).
+func smoke_from(cat: String) -> void:
+	var box := part_box(cat if part_nodes.has(cat) else "psu")
+	var at := box.get_center() if box.size != Vector3.ZERO else Vector3(0.1, 0.1, 0.0)
+	var smoke := _puff_mat.duplicate() as StandardMaterial3D
+	smoke.albedo_color = Color(0.45, 0.44, 0.44, 0.5)
+	var p := _burst(at + Vector3(0, 0.02, 0.03), 46, smoke, 0.045, 0.07, 3.4, 0.07, Vector3(0, 1, 0.35))
+	p.explosiveness = 0.15
+
+
+## A spark where live metal was touched.
+func spark(at: Vector3) -> void:
+	var m := _puff_mat.duplicate() as StandardMaterial3D
+	m.albedo_color = Color(1.0, 0.88, 0.45, 1.0)
+	_burst(at, 24, m, 0.006, 0.6, 0.5, -1.6, Vector3(0, 0.5, 1))
+	_shake = 0.7
 
 
 ## A grey blob of paste on the CPU lid (q < 0 removes it).
-func show_paste(q: float) -> void:
+func show_paste(q: float, old := false) -> void:
 	drop_extra("paste")
 	var cpu: Dictionary = (pc.get("parts", {}) as Dictionary).get("cpu", {})
 	if q < 0.0 or cpu.is_empty() or not part_nodes.has("cpu"):
@@ -906,7 +1209,15 @@ func show_paste(q: float) -> void:
 	pc_root.add_child(n)
 	extras["paste"] = n
 	var z: float = Geo.cpu_z0(Data.parts.get(cpu.id, {})) + 0.0037
-	Geo.cyl(n, 0.004 + 0.009 * clampf(q, 0.0, 1.0), 0.0007, Vector3(SOCKET.x, SOCKET.y, z), "z", Geo.mat(Color("8d9096"), 0.35, 0.3), 16)
+	if old:
+		# dried leftovers: a thin uneven crust
+		for i in 7:
+			var a := i * 2.4
+			var o := Vector2(cos(a), sin(a)) * (0.002 + 0.0012 * i)
+			Geo.cyl(n, 0.0042 - 0.0002 * i, 0.0005 + 0.0001 * (i % 3), Vector3(SOCKET.x + o.x, SOCKET.y + o.y, z), "z", Geo.mat(Color("6f7074"), 0.95), 9)
+	if q > 0.01:
+		var h := 0.0008 + 0.0012 * clampf(q, 0.0, 1.0)
+		Geo.cyl(n, 0.002 + 0.011 * clampf(q, 0.0, 1.2), h, Vector3(SOCKET.x, SOCKET.y, z + h * 0.5), "z", Geo.mat(Color("a9adb4"), 0.35, 0.3), 18)
 
 
 func _make_puff_mat() -> StandardMaterial3D:

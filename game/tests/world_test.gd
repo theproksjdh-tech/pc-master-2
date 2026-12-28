@@ -2,9 +2,12 @@ extends RefCounted
 ## Plays the 3D workshop flows with synthesized touch input (through _gui_input) on the real Data/Game:
 ## two full builds, cables, cleaning, removal, a repaste, the mistake paths and a failed job.
 ## godot --path . --resolution 720x1280 --fixed-fps 60 -- --test=res://tests/world_test.gd --out=DIR
-## [--only=a,b]  runs only those sections (buildA, clean, remove, buildB, fail, repaste, hook).
+## [--only=a,b]  runs only those sections (buildA, clean, remove, buildB, fail, repaste, hook, free, wrong, takeout).
+## free / wrong / takeout play the open bench: no guide, everything by hand on the 3D computer (scripts/bench).
 
 const Flow := preload("res://scripts/flow.gd")
+const Phys := preload("res://scripts/bench/phys.gd")
+const Things := preload("res://scripts/bench/things.gd")
 
 const SCREWS := [Vector3(-0.037, 0.037, 0.03), Vector3(0.037, -0.037, 0.03), Vector3(0.037, 0.037, 0.03), Vector3(-0.037, -0.037, 0.03)]
 
@@ -586,7 +589,7 @@ func section_buildA(pc: Dictionary) -> void:
 	check(pc.flags.mb.screws == true, "board screwed")
 	await install(pc, "Intel Core i5-12400F")
 	await install(pc, "DeepCool GAMMAXX 400")
-	check(pc.flags.cool.film == true, "film removed")
+	check(pc.flags.cool.film == false, "film removed")
 	check(pc.flags.cool.fan == true, "fan on CPU_FAN")
 	check(pc.paste > 0.5, "paste applied: %.2f" % pc.paste)
 	await install(pc, "Kingston FURY Beast 16GB DDR4-3200")
@@ -743,6 +746,411 @@ func section_hook() -> void:
 	check(not pc.parts.has("gpu"), "gpu removed")
 
 
+# ---------------------------------------------------------------- the open bench
+
+var hands: Control
+
+
+## No guide: the state after the first order.
+func guide_off() -> void:
+	Game.stats["delivered"] = maxi(1, int(Game.stats.get("delivered", 0)))
+	if "hints" in Game:
+		Game.set("hints", false)
+
+
+func open_bench() -> void:
+	guide_off()
+	main.open_panel("bench")
+	await frames(6)
+	hands = main.current_panel.hands
+	await settle()
+
+
+func ready_hands() -> void:
+	for i in 60:
+		await frames(1)
+		if hands.idle():
+			return
+	check(false, "hands stay busy: " + str(hands._g))
+
+
+## Turns the camera to a thing the way a player would: straight at it, then a bit from the sides.
+func face(id: String) -> bool:
+	await ready_hands()
+	var t: Dictionary = hands.thing(id)
+	if t.is_empty():
+		check(false, "nothing to touch: " + id)
+		return false
+	for d in [0.5, 0.35]:
+		for dy in [0.0, 0.45, -0.45, 0.9, -0.9]:
+			for dp in [0.0, 0.35, 0.7]:
+				hands.look(id, d)
+				world.look_from(world._ang_to.x + dy, clampf(world._ang_to.y + dp, -0.1, 1.25))
+				await settle()
+				if hands._sees(t.p, t.n, t.through) and hands._find(hands.sp(id)).get("id", "") == id:
+					return true
+	check(false, "cannot be reached: " + id)
+	return false
+
+
+func tool(id: String) -> void:
+	main.current_panel.pick_tool(id)
+
+
+## Does the one gesture that belongs to a thing.
+func act(id: String, with := "hand") -> void:
+	tool(with)
+	if not await face(id):
+		return
+	var t: Dictionary = hands.thing(id)
+	var p: Vector2 = hands.sp(id)
+	on_screen(hands, p, id)
+	press(hands, p)
+	match str(t.act):
+		"hold":
+			for i in 240:
+				await frames(1)
+				if hands._g.is_empty():
+					break
+		"pull":
+			for i in 10:
+				move(hands, p + Vector2(i * 14, 0))
+				await frames(1)
+		_:
+			await frames(3)
+	release(hands, p)
+	await ready_hands()
+
+
+## Pulls a part out of the drawer onto its place; `at` = case coordinates (default: the part's own place).
+func bring(i: Dictionary, at: Variant = null) -> void:
+	var panel: BasePanel = main.current_panel
+	tool("hand")
+	if not panel.drawer.visible:
+		panel.toggle_drawer()
+	await frames(3)
+	var d: Control = panel.drawer
+	d.fill()
+	var k: int = d.index_of(i)
+	check(k >= 0, "in the drawer: " + str(i.id))
+	if k < 0:
+		return
+	d._slide(-k * d.CW)
+	await frames(2)
+	var from: Vector2 = d.global_position + d.rect_of(k).get_center()
+	_g_event(d, from, true)
+	for n in 8:
+		_g_move(d, from + Vector2(0, -20.0 * n))
+		await frames(1)
+	check(not hands.carrying().is_empty(), "part on the finger: " + str(i.id))
+	if hands.carrying().is_empty():
+		_g_event(d, from, false)
+		return
+	await settle()
+	var seat: Vector3 = at if at != null else hands.carrying().anchor
+	var goal: Vector2 = hands._sp(seat) + Vector2(0, 60)
+	for n in 6:
+		_g_move(d, (from + Vector2(0, -160)).lerp(goal, (n + 1) / 6.0))
+		await frames(1)
+	_g_event(d, goal, false)
+	await frames(4)
+
+
+func _g_event(c: Control, at: Vector2, down: bool) -> void:
+	var e := _ev(down, at - c.global_position)
+	e.global_position = at
+	c._gui_input(e)
+
+
+func _g_move(c: Control, at: Vector2) -> void:
+	var e := InputEventMouseMotion.new()
+	e.position = at - c.global_position
+	e.global_position = at
+	e.button_mask = MOUSE_BUTTON_MASK_LEFT
+	c._gui_input(e)
+
+
+## Turns the hovering part right and pushes it in.
+func seat_it(turns := -1) -> void:
+	var c: Dictionary = hands.carrying()
+	check(c.get("stage", "") == "fit", "part hovers over its place")
+	if c.get("stage", "") != "fit":
+		return
+	for i in 4:
+		if (turns < 0 and int(c.rot) == 0) or i == turns:
+			break
+		hands.turn()
+	await settle()
+	var p: Vector2 = hands._sp((c.anchor as Vector3) + (c.offset as Vector3))
+	press(hands, p)
+	for i in 50:
+		await frames(1)
+		if hands._g.is_empty():
+			break
+	release(hands, p)
+	await frames(3)
+
+
+## Takes a hanging plug to a socket and presses it in.
+func plug(id: String, to := "") -> void:
+	var goal := to if to != "" else id
+	tool("hand")
+	await ready_hands()
+	hands.look(goal, 0.6)
+	await settle()
+	var a: Vector2 = hands.plug_at(id)
+	check(a != Vector2.INF, "plug hangs loose: " + id)
+	var b: Vector2 = hands.socket_at(goal) + Vector2(0, 60)
+	await drag(hands, a, b)
+	await ready_hands()
+	if to == "" and id != "front":
+		check(Phys.half(hands.pc).has(id), "plug sits in the socket: " + id)
+		await act("in_" + id)
+		check(Phys.plugged(hands.pc, id), "plug clicked: " + id)
+
+
+## Holds a part and drags it away (dropped over the tray it goes to the drawer).
+func pull_out(cat: String, wiggle := false) -> void:
+	tool("hand")
+	await ready_hands()
+	var box: AABB = world.part_box(cat)
+	world.focus_point(box.get_center(), 0.6)
+	world.look_from(0.1, 0.2)
+	await settle()
+	var p := Vector2.INF
+	var c: Vector2 = world.cam.unproject_position(box.get_center())
+	for r in [0, 25, 50, 80, 120]:
+		for a in 8:
+			var q: Vector2 = c + Vector2.from_angle(a * TAU / 8) * r
+			if p == Vector2.INF and world.pick(q).get("cat", "") == cat and hands._find(q).is_empty():
+				p = q
+	check(p != Vector2.INF, "can be gripped: " + cat)
+	if p == Vector2.INF:
+		return
+	press(hands, p)
+	await frames(18)
+	if wiggle:
+		for i in 14:
+			move(hands, p + Vector2(40 if i % 2 == 0 else -40, 0))
+			await frames(1)
+	var goal := Vector2(p.x, hands.size.y - 40)
+	for i in 12:
+		move(hands, p.lerp(goal, (i + 1) / 12.0))
+		await frames(1)
+	release(hands, goal)
+	await ready_hands()
+
+
+func power_and_wait(sec := 7.5) -> Dictionary:
+	var pw: Node = main.current_panel.power
+	if pw.on:
+		pw.stop("button")
+	await act("button")
+	await frames(int(sec * 60))
+	return pw.last
+
+
+## From an empty case to a computer that shows the desktop, all by hand.
+func section_free() -> void:
+	_name = "free"
+	var pc := new_pc()
+	await open_bench()
+	await bring(inst("NZXT H5 Flow"))
+	check(Phys.has(pc, "case"), "case on the table")
+	for id in ["thumb0", "thumb1", "panel"]:
+		await act(id)
+	check(not Phys.panel_on(pc), "side panel off")
+	for i in 8:
+		if (Phys.standoffs_for(false) >> i) & 1 == 1:
+			await act("st%d" % i)
+	await bring(inst("MSI PRO B760-P WIFI DDR4"))
+	check(Phys.has(pc, "mb"), "board in")
+	for i in 6:
+		await act("mbs%d" % i, "driver")
+	check(pc.flags.mb.screws, "board screwed")
+	await act("lever")
+	await act("plate")
+	await bring(inst("Intel Core i5-12400F"))
+	await seat_it()
+	check(Phys.has(pc, "cpu"), "processor in the socket")
+	await act("plate")
+	await act("lever")
+	check(pc.flags.cpu.ok, "processor locked")
+	tool("paste")
+	await face("lid")
+	press(hands, hands.sp("lid"))
+	for i in 180:
+		await frames(1)
+		if float(pc.flags.cpu.get("paste", 0.0)) > 0.6:
+			break
+	release(hands, hands.sp("lid"))
+	await shot("free_paste")
+	await bring(inst("DeepCool GAMMAXX 400"))
+	await seat_it()
+	check(Phys.has(pc, "cool") and pc.paste > 0.5, "cooler on fresh paste: %.2f" % pc.paste)
+	for i in 4:
+		await act("cs%d" % i, "driver")
+	check(pc.flags.cool.order, "screwed crosswise")
+	await plug("fan")
+	for b in [2, 3, 6, 7]:
+		await act("latch%d" % b)
+	var ram := inst("Kingston FURY Beast 16GB DDR4-3200")
+	await bring(ram, Vector3(world.Geo.RAM_X[1], 0.37, world.Geo.MB_Z + 0.022))
+	await seat_it()
+	if not hands.carrying().is_empty():
+		var c: Dictionary = hands.carrying()
+		await settle()
+		await drag(hands, hands._sp((c.anchor as Vector3) + (c.offset as Vector3)), hands._sp(Vector3(world.Geo.RAM_X[3], 0.37, world.Geo.MB_Z + 0.022)) + Vector2(0, 60))
+		await seat_it()
+	check(Phys.has(pc, "ram") and Phys.ram_slots(pc) == [1, 3], "sticks in A2 and B2")
+	for i in 4:
+		await act("ramp%d" % i)
+	check(Phys.ram_seated(pc) and pc.flags.ram.dual, "memory clicked in")
+	if not hands.thing("sink").is_empty():
+		await act("sink", "driver")
+	await bring(inst("Samsung 990 PRO 2TB"))
+	await act("m2s", "driver")
+	check(Phys.on(pc, "sto", "scr"), "drive screwed")
+	await bring(inst("Corsair RM850x"))
+	await seat_it()
+	for i in 4:
+		await act("ps%d" % i, "driver")
+	await act("cov0", "driver")
+	await act("cov1", "driver")
+	if not Phys.on(pc, "mb", "pl"):
+		await act("pl")
+	await bring(inst("NVIDIA GeForce RTX 3070"))
+	check(Phys.has(pc, "gpu"), "card in the slot")
+	await act("gpup")
+	await act("gpus", "driver")
+	for id in ["atx", "eps", "gpu"]:
+		await plug(id)
+	await shot("free_inside")
+	await plug("front")
+	await frames(6)
+	var f: Control = Flow.active(main)
+	check(f != null, "front plug opens the pins")
+	if f:
+		f.call("_finish")
+		await frames(100)
+	check(pc.flags.sys.front, "front panel connected")
+	await act("cord")
+	await act("switch")
+	var r := await power_and_wait()
+	check(r.fans == "spin" and r.screen == "no_disk", "runs, nothing to boot from: " + str(r))
+	Game.set_sys(pc, "os", true)
+	r = await power_and_wait()
+	check(r.screen == "desktop", "desktop: " + str(r))
+	check(main.current_panel.monitor.state == "desktop", "monitor shows the desktop")
+	await shot("free_desktop")
+	await act("button")
+	await act("pane")
+	await act("thumb0")
+	await act("thumb1")
+	check(Phys.panel_on(pc) and Phys.thumbs(pc) == 3, "closed again")
+	for issue in Game.deliver_issues({"kind": "build", "pc": pc.uid}, pc):
+		print("  still open: ", issue)
+
+
+func _assembled() -> Dictionary:
+	var pc := new_pc()
+	for id in ["NZXT H5 Flow", "MSI PRO B760-P WIFI DDR4", "Intel Core i5-12400F", "DeepCool GAMMAXX 400", "Kingston FURY Beast 16GB DDR4-3200",
+			"Samsung 990 PRO 2TB", "Corsair RM850x", "NVIDIA GeForce RTX 3070"]:
+		var i := inst(id)
+		var flags: Dictionary = BasePanel.done_flags(str(Data.parts[id].cat))
+		if str(Data.parts[id].cat) == "cool":
+			flags["film"] = false
+		if str(Data.parts[id].cat) == "psu":
+			flags["cord"] = true
+		Game.install(pc, i, flags)
+	pc.paste = 0.9
+	pc.flags.sys.front = true
+	Game.set_sys(pc, "os", true)
+	Game.set_flag(pc, "case", "panel", true)
+	main.refresh_world()
+	return pc
+
+
+func section_wrong() -> void:
+	_name = "wrong"
+	var pc := _assembled()
+	await open_bench()
+	# a loose processor cable: fans, no picture
+	for id in ["thumb0", "thumb1", "panel", "un_eps"]:
+		await act(id)
+	check(not pc.flags.psu.eps, "cable pulled off")
+	var r := await power_and_wait(3.0)
+	check(r.screen == "none", "no picture without the processor cable: " + str(r))
+	await act("button")
+	await plug("eps", "atx")
+	check(not Phys.plugged(pc, "eps") and not Phys.half(pc).has("eps"), "a plug does not go into a wrong socket")
+	await plug("eps")
+	# a screw does not turn with bare fingers
+	tool("hand")
+	await tap(hands, hands.sp("mbs0"))
+	check(Phys.bits(pc, "mb", "scr", 63) == 63, "fingers do not turn screws")
+	# the switch at the back
+	await act("switch")
+	r = await power_and_wait(1.0)
+	check(r.fans == "none", "dead with the switch off")
+	await act("switch")
+	# parts that are held stay where they are
+	await pull_out("gpu")
+	check(Phys.has(pc, "gpu"), "a screwed card does not come out")
+	# a stick the wrong way round
+	for b in [2, 3, 6, 7]:
+		if (Phys.bits(pc, "mb", "rl", 0) >> b) & 1 == 0:
+			await act("latch%d" % b)
+	await pull_out("ram")
+	check(not Phys.has(pc, "ram"), "memory out")
+	await bring(inst("Kingston FURY Beast 16GB DDR4-3200"), Vector3(world.Geo.RAM_X[1], 0.37, world.Geo.MB_Z + 0.022))
+	while int(hands.carrying().get("rot", 1)) != 1:
+		hands.turn()
+	var before: int = (hands.carrying().placed as Array).size()
+	await seat_it(0)
+	check((hands.carrying().placed as Array).size() == before, "a turned stick does not go in")
+	hands.put_away()
+
+
+func section_takeout() -> void:
+	_name = "takeout"
+	var pc := _assembled()
+	await open_bench()
+	var n: int = Game.inventory.size()
+	for id in ["thumb0", "thumb1", "panel", "un_gpu"]:
+		await act(id)
+	await act("gpus", "driver")
+	await act("pl")
+	await pull_out("gpu")
+	check(not Phys.has(pc, "gpu"), "card out")
+	for b in [2, 3, 6, 7]:
+		await act("latch%d" % b)
+	await pull_out("ram")
+	check(not Phys.has(pc, "ram"), "memory out")
+	await act("un_fan")
+	for i in 4:
+		await act("cs%d" % i, "driver")
+	await pull_out("cool", true)
+	check(not Phys.has(pc, "cool"), "cooler out")
+	check(Phys.on(pc, "cpu", "goo"), "old paste stays on the lid")
+	tool("wipes")
+	await face("lid")
+	var c: Vector2 = hands.sp("lid")
+	press(hands, c)
+	for i in 40:
+		move(hands, c + Vector2(40 if i % 2 == 0 else -40, 0))
+		await frames(1)
+	release(hands, c)
+	await ready_hands()
+	check(not Phys.on(pc, "cpu", "goo"), "lid wiped")
+	await act("lever")
+	await act("plate")
+	await pull_out("cpu")
+	check(not Phys.has(pc, "cpu"), "processor out")
+	check(Game.inventory.size() == n + 4, "four parts in the drawer: %d" % (Game.inventory.size() - n))
+	await shot("takeout")
+
+
 func run(m) -> void:
 	main = m
 	await main.get_tree().process_frame
@@ -786,6 +1194,9 @@ func run(m) -> void:
 		await section_hook()
 	if want.call("repaste"):
 		await section_repaste()
+	for sec in [["free", section_free], ["wrong", section_wrong], ["takeout", section_takeout]]:
+		if want.call(sec[0]):
+			await (sec[1] as Callable).call()
 	print("RESULT: %d failures" % fails.size())
 	for f in fails:
 		print("  ", f)

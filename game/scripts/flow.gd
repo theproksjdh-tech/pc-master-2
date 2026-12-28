@@ -6,11 +6,12 @@ extends Control
 ## main.start_flow calls the static start(main, kind, pc, inst, cat); every job is a new instance.
 ##   "install" with inst  installs that part; "install"/"remove" with cat and no inst removes it
 ##   "cables"             connects what is missing, the front panel, tidies, closes the side panel
+##   "front"              only the front panel pins, magnified (the free bench opens it, see bench/hands.gd)
 ##   "clean"              clean3d.gd     "repaste"  cpu3d.gd service     "os"  minigames/desktop.gd
 ## Tests: active(main) gives the running job, test_complete() (or _finish()) completes it.
 ## A part is committed (Game.install / uninstall) when its mounting steps are done; cables that follow set
 ## the flags live, so cancelling after that keeps the part with cables unplugged. Flags meaning "done right":
-## case.panel = closed, mb.screws, cpu.ok, cool.{film (removed), fan, order, paste}, ram.dual,
+## case.panel = closed, mb.screws, cpu.ok, cool.{film (true = still on, bad), fan, order, paste}, ram.dual,
 ## gpu.{screw, power}, sto.cable, psu.{atx, eps, fan_down}; sys.front, sys.cables 0..1.
 
 signal done(ok: bool)
@@ -111,6 +112,10 @@ func test_complete() -> void:
 		return
 	if kind == "install":
 		_flags = BasePanel.done_flags(cat)
+		if cat == "cool":
+			_flags["film"] = false
+	elif kind == "front":
+		Game.set_sys(pc, "front", true)
 	elif kind == "cables":
 		Game.connect_cables(pc, 1.0)
 		Game.set_sys(pc, "front", true)
@@ -247,7 +252,7 @@ func _build_ui() -> void:
 	var row := UI.hbox(10)
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	top.add_child(row)
-	var title_text := tr("FL_T_" + kind.to_upper())
+	var title_text := tr("FL_T_" + ("CABLES" if kind == "front" else kind.to_upper()))
 	if cat != "":
 		title_text += " · " + UI.cat_name(cat)
 	_title = UI.title(title_text, 24)
@@ -774,6 +779,12 @@ func _commit() -> void:
 		return
 	_committed = true
 	if kind == "install":
+		# the guided job does the small things by itself: forget what the free bench noted about them
+		var loose_key: Array = {"mb": ["case", "st"], "gpu": ["case", "cov"], "sto": ["mb", "sink"], "ram": ["mb", "rl"], "cpu": ["mb", "lever"]}.get(cat, [])
+		if not loose_key.is_empty() and (pc.flags as Dictionary).has(loose_key[0]):
+			(pc.flags[loose_key[0]] as Dictionary).erase(loose_key[1])
+		if cat == "cpu" and (pc.flags as Dictionary).has("mb"):
+			(pc.flags.mb as Dictionary).erase("plate")
 		Game.install(pc, inst, _flags.duplicate())
 		if cat == "cool":
 			var q: float = _flags.get("q", 0.8)
@@ -953,6 +964,8 @@ func _make_steps() -> Array:
 				"psu": return _remove_psu()
 		"cables":
 			return _cable_steps()
+		"front":
+			return [_front_step()]
 	return []
 
 
@@ -1279,7 +1292,7 @@ func _install_cool() -> Array:
 	var id: String = inst.id
 	var p: Dictionary = Data.parts[id]
 	var k: String = str(p.get("kind", "tower"))
-	_flags = {"film": true, "fan": false, "order": true, "paste": true, "q": 0.85 if k == "stock" else 0.9}
+	_flags = {"film": false, "fan": false, "order": true, "paste": true, "q": 0.85 if k == "stock" else 0.9}
 	var steps: Array = []
 	var base := Vector3(SOCKET.x, SOCKET.y, SOCKET.z + 0.012)
 	if k != "stock":
@@ -1331,7 +1344,7 @@ func _film_step(id: String) -> Dictionary:
 			s["warned"] = true
 			_warn("FL_FILM_WARN", false)
 			return
-		_flags["film"] = false
+		_flags["film"] = true
 		_advance_after(0.1)}
 	s["leave"] = func():
 		if s.get("cooler"):
