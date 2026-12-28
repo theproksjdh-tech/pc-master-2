@@ -49,3 +49,7 @@ The orchestrator tests once at the end. Because nobody checks midway, stick to t
    point, metres scaled as the existing room) and `models/decor/<decor id>.glb`; world falls back to boxes when a file is missing.
    Decor ids (fixed): poster_retro, poster_chip, neon_pc, clock_wall, shelf_books, shelf_trophies, plant_desk, cat_figure, mug,
    radio_set, lamp_arch, lamp_led, mat_red, mat_circuit, chair_pro, robot_floor.
+
+## Economy mode (user request, overrides the above)
+Usage is limited. Two agents at a time. Read only the parts of files you need (grep, line ranges), write each file in one go, no
+rewrites for taste, no renders or tests, one `--import` at the end. Drop optional extras before core features. Report in 5 lines.

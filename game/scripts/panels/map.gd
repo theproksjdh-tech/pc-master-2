@@ -1,10 +1,14 @@
 extends BasePanel
-## The places of the town with travel times (until a city module exists). Pressing "go" drives there; a place
+## The living city map (scripts/city/city_view.gd) with a switch to a plain list of places. Pressing "go" drives there; a place
 ## with second-hand goods opens its own page (look at them in person, check, haggle, buy; chips at the radio
 ## market, bids at the auction). Leaving drives back home.
 ## arg: null (the list) or {"place": id}.
 
 const WITH_PAGE := ["radio", "pawn", "scrap", "club", "auction", "port_market", "tech_surplus"]
+const CityView := preload("res://scripts/city/city_view.gd")
+
+var city: CityView
+var as_list := false
 
 
 func _place() -> String:
@@ -30,9 +34,12 @@ func watch() -> Array:
 func handle_back() -> bool:
 	if super():
 		return true
+	if city != null and city.visible and city.handle_back():
+		return true
 	if _place() != "":
 		arg = null
 		_go_home()
+		city.show_city(str(Game.city))
 		scroller.scroll_vertical = 0
 		mark_dirty()
 		return true
@@ -48,9 +55,57 @@ func _go_home() -> void:
 		Game.travel("home")
 
 
+func _city_view() -> CityView:
+	if city == null:
+		city = CityView.new()
+		city.setup(main)
+		city.arrived.connect(_arrived)
+		city.home_pressed.connect(func(): main.close_panel())
+		city.shop_pressed.connect(func(): _go("shop"))
+		city.chat_pressed.connect(func(client: String): main.open_panel("phone", {"app": "chats", "thread": client}))
+		city.city_shown.connect(func(_id: String): mark_dirty())
+		scroller.get_parent().add_child(city)
+	return city
+
+
+## Cities (locked ones show the level) and the switch between map and list.
+func _build_top() -> void:
+	var row := UI.hbox(8)
+	top.add_child(row)
+	if as_list:
+		row.add_child(UI.spacer())
+	else:
+		var items: Array = []
+		for id in Data.CITIES:
+			var lvl := int(Data.CITIES[id].lvl)
+			var n := tr("CITY_" + str(id).to_upper())
+			if Game.level < lvl:
+				n += " · " + tr("SH_LVL").format({"n": lvl})
+			items.append([str(id), n])
+		row.add_child(chips(items, city.city, func(id: String):
+			if not city.driving():
+				city.show_city(id)))
+	var b := UI.button(tr("CT_MAP") if as_list else tr("CT_LIST"), func():
+		if city.driving():
+			return
+		as_list = not as_list
+		scroller.scroll_vertical = 0
+		mark_dirty(), UI.CARD, 80, 20, "map" if as_list else "list")
+	b.add_to_group("tut:map_list")
+	row.add_child(b)
+
+
 func build() -> void:
+	var view := _city_view()
+	view.visible = _place() == "" and not as_list
+	scroller.visible = not view.visible
 	if _place() != "":
 		_build_place(_place())
+		return
+	_build_top()
+	if not as_list:
+		if not view.driving():
+			view.refresh()
 		return
 	var shown_city := ""
 	for id in Data.PLACES:
@@ -97,18 +152,22 @@ func _go(id: String) -> void:
 	if id == "shop":
 		main.open_panel("phone", {"app": "shop"})
 		return
-	var mins: int = Game.travel(id)
-	if Game.place != id:
-		Sfx.play("bad")
-		return
+	as_list = false
+	var view := _city_view()
+	view.visible = true
+	scroller.visible = false
+	view.drive(id)
+	mark_dirty()
+
+
+## The van has arrived (Game.travel was called by the city view).
+func _arrived(id: String, mins: int) -> void:
 	Sfx.play("whoosh")
 	main.toast(tr("SH_ARRIVED").format({"p": place_name(id), "m": mins}), "info")
 	if id in WITH_PAGE:
 		arg = {"place": id}
 		scroller.scroll_vertical = 0
-		mark_dirty()
-	else:
-		mark_dirty()
+	mark_dirty()
 
 
 func _build_place(id: String) -> void:

@@ -15,11 +15,11 @@
    "FAN_f1",
    "FAN_f2",
    "FAN_r",
+   "PANEL",
    "body",
    "cover0",
    "cover1",
    "filter",
-   "panel",
    "wall_front",
    "wall_top"
   ],
@@ -42,11 +42,11 @@
    "FAN_f1",
    "FAN_f2",
    "FAN_r",
+   "PANEL",
    "body",
    "cover0",
    "cover1",
    "filter",
-   "panel",
    "wall_front",
    "wall_top"
   ],
@@ -70,11 +70,11 @@
    "FAN_f2",
    "FAN_r",
    "GLASS_side",
+   "PANEL",
    "body",
    "cover0",
    "cover1",
    "filter",
-   "panel",
    "wall_front",
    "wall_top"
   ],
@@ -97,11 +97,11 @@
    "FAN_f1",
    "FAN_f2",
    "FAN_r",
+   "PANEL",
    "body",
    "cover0",
    "cover1",
    "filter",
-   "panel",
    "wall_front",
    "wall_top"
   ],
@@ -125,11 +125,11 @@
    "FAN_f2",
    "FAN_r",
    "GLASS_side",
+   "PANEL",
    "body",
    "cover0",
    "cover1",
    "filter",
-   "panel",
    "wall_front",
    "wall_top"
   ],
@@ -152,11 +152,11 @@
    "FAN_f1",
    "FAN_f2",
    "FAN_r",
+   "PANEL",
    "body",
    "cover0",
    "cover1",
    "filter",
-   "panel",
    "wall_front",
    "wall_top"
   ],
@@ -180,11 +180,11 @@
    "FAN_f2",
    "FAN_r",
    "GLASS_side",
+   "PANEL",
    "body",
    "cover0",
    "cover1",
    "filter",
-   "panel",
    "wall_front",
    "wall_top"
   ],
@@ -208,11 +208,11 @@
    "FAN_f2",
    "FAN_r",
    "GLASS_side",
+   "PANEL",
    "body",
    "cover0",
    "cover1",
    "filter",
-   "panel",
    "wall_front",
    "wall_top"
   ],
@@ -236,11 +236,11 @@
    "FAN_f2",
    "FAN_r",
    "GLASS_side",
+   "PANEL",
    "body",
    "cover0",
    "cover1",
    "filter",
-   "panel",
    "wall_front",
    "wall_top"
   ],
@@ -263,11 +263,11 @@
    "FAN_f1",
    "FAN_f2",
    "FAN_r",
+   "PANEL",
    "body",
    "cover0",
    "cover1",
    "filter",
-   "panel",
    "wall_front",
    "wall_top"
   ],
@@ -291,11 +291,11 @@
    "FAN_f2",
    "FAN_r",
    "GLASS_side",
+   "PANEL",
    "body",
    "cover0",
    "cover1",
    "filter",
-   "panel",
    "wall_front",
    "wall_top"
   ],
@@ -491,6 +491,25 @@
   "tris": 3587
  },
  "cool_tower_black": {
+  "bytes": 222988,
+  "hi": [
+   0.142,
+   0.4341,
+   0.0745
+  ],
+  "lo": [
+   0.058,
+   0.3059,
+   -0.083
+  ],
+  "nodes": [
+   "FAN_1",
+   "body"
+  ],
+  "surfaces": 6,
+  "tris": 5936
+ },
+ "cool_tower_blue": {
   "bytes": 222988,
   "hi": [
    0.142,
@@ -1663,7 +1682,7 @@
   "tris": 13420
  },
  "psu_basic_400": {
-  "bytes": 329436,
+  "bytes": 271536,
   "hi": [
    0.2142,
    0.1,
@@ -1677,13 +1696,14 @@
   "nodes": [
    "FAN_1",
    "SEAL",
-   "body"
+   "body",
+   "grille"
   ],
-  "surfaces": 9,
-  "tris": 7201
+  "surfaces": 11,
+  "tris": 5837
  },
  "psu_basic_450": {
-  "bytes": 329160,
+  "bytes": 271400,
   "hi": [
    0.2142,
    0.1,
@@ -1697,13 +1717,14 @@
   "nodes": [
    "FAN_1",
    "SEAL",
-   "body"
+   "body",
+   "grille"
   ],
-  "surfaces": 9,
-  "tris": 7191
+  "surfaces": 11,
+  "tris": 5832
  },
  "psu_basic_500": {
-  "bytes": 330444,
+  "bytes": 272040,
   "hi": [
    0.2142,
    0.1,
@@ -1717,13 +1738,14 @@
   "nodes": [
    "FAN_1",
    "SEAL",
-   "body"
+   "body",
+   "grille"
   ],
-  "surfaces": 9,
-  "tris": 7225
+  "surfaces": 11,
+  "tris": 5849
  },
  "psu_basic_550": {
-  "bytes": 330168,
+  "bytes": 271904,
   "hi": [
    0.2142,
    0.1,
@@ -1737,13 +1759,14 @@
   "nodes": [
    "FAN_1",
    "SEAL",
-   "body"
+   "body",
+   "grille"
   ],
-  "surfaces": 9,
-  "tris": 7215
+  "surfaces": 11,
+  "tris": 5844
  },
  "psu_basic_600": {
-  "bytes": 333492,
+  "bytes": 273564,
   "hi": [
    0.2142,
    0.1,
@@ -1757,13 +1780,14 @@
   "nodes": [
    "FAN_1",
    "SEAL",
-   "body"
+   "body",
+   "grille"
   ],
-  "surfaces": 9,
-  "tris": 7301
+  "surfaces": 11,
+  "tris": 5887
  },
  "psu_basic_650": {
-  "bytes": 333216,
+  "bytes": 273428,
   "hi": [
    0.2142,
    0.1,
@@ -1777,13 +1801,14 @@
   "nodes": [
    "FAN_1",
    "SEAL",
-   "body"
+   "body",
+   "grille"
   ],
-  "surfaces": 9,
-  "tris": 7291
+  "surfaces": 11,
+  "tris": 5882
  },
  "psu_modular_1000": {
-  "bytes": 389440,
+  "bytes": 328860,
   "hi": [
    0.2142,
    0.1,
@@ -1792,18 +1817,19 @@
   "lo": [
    0.0562,
    0.0123,
-   -0.0766
+   -0.075
   ],
   "nodes": [
    "FAN_1",
    "SEAL",
-   "body"
+   "body",
+   "grille"
   ],
-  "surfaces": 8,
-  "tris": 7863
+  "surfaces": 10,
+  "tris": 6430
  },
  "psu_modular_550": {
-  "bytes": 391684,
+  "bytes": 329980,
   "hi": [
    0.2142,
    0.1,
@@ -1812,18 +1838,19 @@
   "lo": [
    0.0562,
    0.0123,
-   -0.0766
+   -0.075
   ],
   "nodes": [
    "FAN_1",
    "SEAL",
-   "body"
+   "body",
+   "grille"
   ],
-  "surfaces": 8,
-  "tris": 7913
+  "surfaces": 10,
+  "tris": 6455
  },
  "psu_modular_650": {
-  "bytes": 394732,
+  "bytes": 331504,
   "hi": [
    0.2142,
    0.1,
@@ -1832,18 +1859,19 @@
   "lo": [
    0.0562,
    0.0123,
-   -0.0766
+   -0.075
   ],
   "nodes": [
    "FAN_1",
    "SEAL",
-   "body"
+   "body",
+   "grille"
   ],
-  "surfaces": 8,
-  "tris": 7989
+  "surfaces": 10,
+  "tris": 6493
  },
  "psu_modular_750": {
-  "bytes": 388660,
+  "bytes": 328468,
   "hi": [
    0.2142,
    0.1,
@@ -1852,18 +1880,19 @@
   "lo": [
    0.0562,
    0.0123,
-   -0.0766
+   -0.075
   ],
   "nodes": [
    "FAN_1",
    "SEAL",
-   "body"
+   "body",
+   "grille"
   ],
-  "surfaces": 8,
-  "tris": 7841
+  "surfaces": 10,
+  "tris": 6419
  },
  "psu_modular_850": {
-  "bytes": 397024,
+  "bytes": 332652,
   "hi": [
    0.2142,
    0.1,
@@ -1872,18 +1901,19 @@
   "lo": [
    0.0562,
    0.0123,
-   -0.0766
+   -0.075
   ],
   "nodes": [
    "FAN_1",
    "SEAL",
-   "body"
+   "body",
+   "grille"
   ],
-  "surfaces": 8,
-  "tris": 8047
+  "surfaces": 10,
+  "tris": 6522
  },
  "psu_modular_white_750": {
-  "bytes": 388660,
+  "bytes": 328468,
   "hi": [
    0.2142,
    0.1,
@@ -1892,15 +1922,16 @@
   "lo": [
    0.0562,
    0.0123,
-   -0.0766
+   -0.075
   ],
   "nodes": [
    "FAN_1",
    "SEAL",
-   "body"
+   "body",
+   "grille"
   ],
-  "surfaces": 8,
-  "tris": 7841
+  "surfaces": 10,
+  "tris": 6419
  },
  "ram_black": {
   "bytes": 118176,

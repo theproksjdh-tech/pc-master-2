@@ -1,20 +1,21 @@
 class_name PartModels
 ## Picks the 3D model and the thumbnail for a part from its Data.parts attributes.
 ##
-## Models are authored in CASE coordinates: add the GLB at the PC origin and the part is in place.
-## Node names inside the GLBs:
-##   FAN_*       rotor, origin on the hub, spins about its local +Y: fan.rotate_object_local(Vector3.UP, a)
-##   PANEL       case side panel (GLASS_side is its child): hide it while the case is open
-##   GLASS_*     transparent, picking should ignore it
-##   SEAL        warranty sticker on GPU / PSU: hide it when inst.s == 0
-##   STICK_1/2   the two RAM modules (slots A2, B2)
-##   PUMP, TUBES, RAD   parts of a water cooler (only PUMP touches the CPU)
-## Source scripts: models/parts/*.py (Blender), rebuild with build_parts.py.
+## Models are authored in CASE coordinates (the layout of world_geo.gd): add one at the PC origin and the
+## part is in place.
+## Node names (world_geo.gd uses the same):
+##   case  wall_top, wall_front, cover0, cover1, filter, PANEL (GLASS_side inside), FAN_f1, FAN_f2, FAN_r
+##   mb    lever, plate (not AM4), latch_t0..3, latch_b0..3, pcie_latch, m2sink (not on old green boards)
+##   ram   STICK_1, STICK_2 (only STICK_1 for one-stick kits)    cool  FAN_1.., PUMP, TUBES, RAD
+##   gpu   FAN_1..3, SEAL                                        psu   FAN_1, grille, SEAL
+## FAN_* are rotors with the origin on the hub, spinning about their local +Y. GLASS_* is transparent.
+## SEAL is the warranty sticker. Source: models/parts/*.py (Blender), rebuild with build_parts.py.
 
 const DIR := "res://models/parts/"
 const THUMBS := "res://art/thumbs/"
 const HEATSINK_SERIES := ["fury", "hyperx", "vengeance", "trident", "ripjaws", "aegis", "dominator", "ballistix",
 	"viper", "t-force", "vulcan", "xpg", "spectrix", "lancer", "beast", "savage", "renegade", "flare", "delta"]
+const PSU_CENTRE := Vector3(0.135, 0.057, -0.0025)
 
 
 ## "res://models/parts/<name>.glb" or "" when nothing fits.
@@ -35,6 +36,23 @@ static func thumb(id: String) -> String:
 static func model_name(id: String) -> String:
 	var p: Dictionary = Data.parts.get(id, {})
 	return name_for(id, p)
+
+
+## Bench flags a model cannot know by itself: a PSU mounted fan-up (flags.fan_down = false) gets its fan
+## and grille on top. Call right after instancing; safe to call again with the same flags.
+static func apply_state(node: Node3D, cat: String, _id: String, flags: Dictionary) -> void:
+	if node == null or cat != "psu":
+		return
+	var up := not bool(flags.get("fan_down", true))
+	if up == bool(node.get_meta("fan_up", false)):
+		return
+	var turn := Transform3D(Basis(), PSU_CENTRE) * Transform3D(Basis(Vector3.RIGHT, PI), Vector3.ZERO) \
+		* Transform3D(Basis(), -PSU_CENTRE)
+	for part_name in ["FAN_1", "grille"]:
+		var piece := node.get_node_or_null(part_name) as Node3D
+		if piece:
+			piece.transform = turn * piece.transform
+	node.set_meta("fan_up", up)
 
 
 ## Same choice from a plain part dictionary (cat, brand, socket, kind, ...).
@@ -74,40 +92,48 @@ static func _has(s: String, words: Array) -> bool:
 	return false
 
 
-static func _colour(v: String, s: String) -> String:
-	var c := v.to_lower()
-	if c.begins_with("#") and c.length() >= 7:
-		var col := Color(c)
-		var best := "black"
-		var dist := 1e9
-		var ref := {"black": Color("2b2f3b"), "white": Color("e9ecf3"), "red": Color("d93a33"),
-			"blue": Color("2f66e0")}
-		for k in ref:
-			var r: Color = ref[k]
-			var d := absf(col.r - r.r) + absf(col.g - r.g) + absf(col.b - r.b)
-			if d < dist:
-				dist = d
-				best = k
-		return best
-	if c == "":
-		c = s
-	if _has(c, ["white", "snow", "silver", " ice", "arctic white"]):
-		return "white"
-	if _has(c, ["black", "dark", "carbon"]):
-		return "black"
-	if _has(c, ["red", "pink", "orange"]):
-		return "red"
-	if _has(c, ["blue", "cyan", "purple"]):
+## A colour word for "#rrggbb" (or a word as is): black, white, silver, red, orange, brown, green, blue, ...
+static func _hue(v: String) -> String:
+	var c := v.strip_edges().to_lower()
+	if not c.begins_with("#"):
+		return c
+	var col := Color.from_string(c, Color(0, 0, 0))
+	var h := col.h * 360.0
+	if col.s < 0.22 or col.v < 0.2:
+		if col.v >= 0.84:
+			return "white"
+		return "silver" if col.v > 0.45 else "black"
+	if h >= 70.0 and h < 170.0:
+		return "green"
+	if h >= 170.0 and h < 270.0:
 		return "blue"
-	return "black"
+	if h >= 15.0 and h < 70.0:
+		return "brown" if col.v < 0.8 else "beige"
+	return "red"
 
 
 static func _case(s: String, p: Dictionary) -> Array:
-	var col := _colour(str(p.get("color", "")), s)
+	var raw := str(p.get("color", "")).to_lower()
+	var col := "black"
+	if raw.begins_with("#"):
+		var c := Color.from_string(raw, Color(0, 0, 0))
+		var best := 1e9
+		var ref := {"black": "#2b2f3b", "white": "#e9ecf3", "red": "#d93a33", "blue": "#2f66e0", "beige": "#d9cfae"}
+		for k in ref:
+			var r := Color(str(ref[k]))
+			var d := absf(c.r - r.r) + absf(c.g - r.g) + absf(c.b - r.b)
+			if d < best:
+				best = d
+				col = k
+	else:
+		for k in ["white", "beige", "red", "blue"]:
+			if raw == k or s.contains(k):
+				col = k
+				break
 	if bool(p.get("rgb", false)):
 		return ["case_rgb_" + ("white" if col == "white" else "black"), "case_black_glass"]
 	var glass := "_glass" if bool(p.get("glass", false)) else ""
-	return ["case_" + col + glass, "case_black" + glass, "case_black_glass"]
+	return ["case_" + col + glass, "case_" + col, "case_black" + glass, "case_black_glass"]
 
 
 static func _family(socket: String) -> String:
@@ -124,9 +150,12 @@ static func _mb(s: String, p: Dictionary) -> Array:
 	var form := str(p.get("form", "ATX")).to_lower()
 	var small := form.contains("m") or form.contains("itx") or form.contains("micro")
 	var f := "matx" if small else "atx"
+	var hue := _hue(str(p.get("color", "")))
 	var style := "black"
-	if _has(s, ["white", " ice", "snow", "-a wifi ii white"]) or str(p.get("color", "")).to_lower() == "white":
+	if _has(s, ["white", " ice", "snow"]) or hue == "white":
 		style = "white"
+	elif hue == "blue":
+		style = "blue"
 	elif str(p.get("ram", "")) == "DDR3" or int(p.get("year", 2020)) <= 2014:
 		style = "green"
 	elif _has(s, ["asus prime", "asrock", "intel "]):
@@ -172,46 +201,60 @@ static func _cpu(s: String, p: Dictionary) -> Array:
 
 static func _cool(s: String, p: Dictionary) -> Array:
 	var kind := str(p.get("kind", "tower"))
-	var col := str(p.get("color", "")).to_lower()
-	var white := col == "white" or s.contains("white")
-	var black := col == "black" or _has(s, ["black", "chromax", "dark rock"])
+	var hue := _hue(str(p.get("color", "")))
+	var white := hue == "white" or s.contains("white")
+	var black := hue == "black" or _has(s, ["black", "chromax", "dark rock"])
 	match kind:
 		"stock":
 			var amd := str(p.get("brand", "")).to_upper() == "AMD" or _has(s, ["amd", "wraith"])
 			return ["cool_stock_amd" if amd else "cool_stock_intel", "cool_stock_intel"]
 		"aio":
-			var big := _has(s, ["360", "420"]) or (not _has(s, ["120", "240", "280"]) and int(p.get("cap", 200)) >= 300)
+			var rad := int(p.get("rad", 0))
+			var big := rad >= 360 or _has(s, ["360", "420"]) or (rad == 0 and not _has(s, ["120", "240", "280"])
+				and int(p.get("cap", 200)) >= 300)
 			var size := "360" if big else "240"
 			var c := "white" if white else "black"
 			return ["cool_aio%s_%s" % [size, c], "cool_aio%s_black" % size, "cool_aio240_black"]
 		"dual":
-			var brown := col in ["brown", "beige"] or (s.contains("noctua") and not black)
-			return ["cool_dual_brown" if brown else "cool_dual_black", "cool_dual_black", "cool_tower_black"]
-	var t := "white" if white else ("black" if black else "silver")
+			if not black and (hue == "brown" or hue == "beige" or s.contains("noctua")):
+				return ["cool_dual_brown", "cool_dual_black"]
+			return ["cool_dual_silver" if (hue == "silver" or white) else "cool_dual_black", "cool_dual_black",
+				"cool_tower_black"]
+	var t := "silver"
+	if black:
+		t = "black"
+	elif white:
+		t = "white"
+	elif hue == "blue":
+		t = "blue"
 	return ["cool_tower_" + t, "cool_tower_silver", "cool_stock_intel"]
 
 
 static func _ram(s: String, p: Dictionary) -> Array:
-	var col := str(p.get("color", "")).to_lower()
+	var col := _hue(str(p.get("color", "")))
 	if col == "":
 		for c in ["white", "black", "red", "blue"]:
 			if s.contains(c):
 				col = c
 				break
+	var one := "_x1" if int(p.get("sticks", 2)) == 1 else ""
+	var base := ""
 	if bool(p.get("rgb", false)) or s.contains("rgb"):
-		return ["ram_rgb_white" if col == "white" or col == "silver" else "ram_rgb_black", "ram_black"]
-	if col == "" and not _has(s, HEATSINK_SERIES):
-		return ["ram_plain", "ram_black"]
-	if col == "":
-		if _has(s, ["ripjaws", "aegis", "vulcan", "savage", "viper"]):
-			col = "red"
-		elif s.contains("hyperx"):
-			col = "blue"
-		elif _has(s, ["ballistix", "flare"]):
+		base = "ram_rgb_white" if col == "white" or col == "silver" else "ram_rgb_black"
+	elif col == "green" or (col == "" and not _has(s, HEATSINK_SERIES)):
+		base = "ram_plain"
+	else:
+		if col == "":
+			if _has(s, ["ripjaws", "aegis", "vulcan", "savage", "viper"]):
+				col = "red"
+			elif s.contains("hyperx"):
+				col = "blue"
+			elif _has(s, ["ballistix", "flare"]):
+				col = "white"
+		if col == "silver":
 			col = "white"
-		else:
-			col = "black"
-	return ["ram_" + col, "ram_black"]
+		base = "ram_" + (col if col in ["black", "red", "blue", "white"] else "black")
+	return [base + one, "ram_black" + one, base, "ram_black"]
 
 
 static func _gpu(s: String, p: Dictionary) -> Array:
@@ -221,7 +264,7 @@ static func _gpu(s: String, p: Dictionary) -> Array:
 		fans = 1 if tdp < 90 else (2 if tdp < 230 else 3)
 	fans = clampi(fans, 1, 3)
 	var b := "nv"
-	if s.contains("white"):
+	if s.contains("white") or _hue(str(p.get("color", ""))) == "white":
 		b = "white"
 	elif _has(s, [" arc ", "intel"]):
 		b = "intel"
@@ -265,14 +308,14 @@ static func _psu(s: String, p: Dictionary) -> Array:
 	var modular := false
 	if p.has("modular"):
 		modular = bool(p.modular)
+	elif p.has("grade"):
+		modular = int(p.grade) >= 3
 	else:
-		modular = w >= 750 or _has(s, ["modular", " m 5", " m 6", " m 7", " m 8", " m 10", " 12 m", " 11 m", "rm5", "rm6",
-			"rm7", "rm8", "rm10", "hx", "ax", "focus gx", "focus px", "straight power", "dark power", "toughpower",
-			"a850gl", "a750gl"])
-	var white := s.contains("white") or str(p.get("color", "")).to_lower() == "white"
-	if white:
+		modular = w >= 750 or _has(s, ["modular", "rm5", "rm6", "rm7", "rm8", "rm10", "focus gx", "focus px",
+			" 12 m", " 11 m"])
+	if s.contains("white") or str(p.get("color", "")).to_lower() == "white":
 		return ["psu_modular_white_750", "psu_modular_750", "psu_basic_500"]
-	var sizes := [550, 650, 750, 850, 1000] if modular else [400, 500, 600]
+	var sizes := [550, 650, 750, 850, 1000] if modular else [400, 450, 500, 550, 600, 650]
 	var best: int = sizes[0]
 	for v in sizes:
 		if absi(int(v) - w) < absi(best - w):

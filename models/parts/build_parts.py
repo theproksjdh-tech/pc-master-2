@@ -52,17 +52,6 @@ def stats_of(k, path):
             "hi": [round(float(hi.x), 4), round(float(hi.z), 4), round(float(-lo.y), 4)]}
 
 
-def wrapper(game, name):
-    """A scene around a case GLB with the side panel open: the game closes it through
-    PartModels.apply_state (a GLB cannot carry a hidden node)."""
-    text = ("[gd_scene load_steps=2 format=3]\n\n"
-            "[ext_resource type=\"PackedScene\" path=\"res://models/parts/%s.glb\" id=\"1_glb\"]\n\n"
-            "[node name=\"%s\" instance=ExtResource(\"1_glb\")]\n\n"
-            "[node name=\"panel\" parent=\".\"]\nvisible = false\n") % (name, name)
-    with open(os.path.join(game, "models", "parts", name + ".tscn"), "w") as f:
-        f.write(text)
-
-
 def display_pose(name):
     """(rotation in Blender space, camera azimuth, elevation) of the product shot."""
     rx = lambda a: Matrix.Rotation(pk.rad(a), 4, "X")
@@ -155,8 +144,6 @@ def main():
             k.finish()
             glb = os.path.join(game, "models", "parts", name + ".glb")
             k.export(glb)
-            if mod is case:
-                wrapper(game, name)
             st = stats_of(k, glb)
             stats[name] = st
             if args.thumbs:
