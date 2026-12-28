@@ -1,0 +1,640 @@
+{
+ "cases": [
+  {
+   "id": "c01",
+   "name": {
+    "ru": "Марина",
+    "en": "Marina",
+    "de": "Marina",
+    "zh_CN": "玛丽娜"
+   },
+   "color": "#ef4a52",
+   "device": "pc",
+   "difficulty": 1,
+   "reward": 40,
+   "job": {
+    "ru": "Компьютер выключается сам",
+    "en": "PC shuts down by itself",
+    "de": "PC schaltet sich ab",
+    "zh_CN": "电脑自己关机"
+   },
+   "story": {
+    "ru": "Здравствуйте! Играю минут двадцать — и компьютер просто гаснет. Потом долго не включается. Что с ним?",
+    "en": "Hi! I play for twenty minutes and the PC just goes dark. Then it won't turn on for a while. What's wrong?",
+    "de": "Hallo! Ich spiele zwanzig Minuten und der PC geht einfach aus. Danach startet er lange nicht. Was hat er?",
+    "zh_CN": "你好！我玩二十分钟游戏电脑就黑屏了，过很久才能开机。这是怎么回事？"
+   },
+   "actions": [
+    {
+     "id": "listen",
+     "icon": "ear",
+     "label": {
+      "ru": "Послушать компьютер",
+      "en": "Listen to the PC",
+      "de": "Dem PC zuhören",
+      "zh_CN": "听一听声音"
+     },
+     "result": {
+      "ru": "Вентиляторы воют, потом всё гаснет.",
+      "en": "The fans howl, then everything goes dark.",
+      "de": "Die Lüfter heulen, dann geht alles aus.",
+      "zh_CN": "风扇狂转，然后整机断电。"
+     },
+     "useful": true,
+     "minutes": 5
+    },
+    {
+     "id": "temps",
+     "icon": "thermometer",
+     "label": {
+      "ru": "Посмотреть температуры",
+      "en": "Check temperatures",
+      "de": "Temperaturen prüfen",
+      "zh_CN": "查看温度"
+     },
+     "result": {
+      "ru": "Процессор разогревается до 100 °C за пару минут.",
+      "en": "The CPU hits 100 °C within a couple of minutes.",
+      "de": "Die CPU erreicht in wenigen Minuten 100 °C.",
+      "zh_CN": "处理器几分钟内就升到 100 °C。"
+     },
+     "useful": true,
+     "minutes": 10
+    },
+    {
+     "id": "open",
+     "icon": "search",
+     "label": {
+      "ru": "Открыть корпус",
+      "en": "Open the case",
+      "de": "Gehäuse öffnen",
+      "zh_CN": "打开机箱"
+     },
+     "result": {
+      "ru": "Радиатор забит пылью, термопаста высохла.",
+      "en": "The heatsink is clogged with dust and the paste is dry.",
+      "de": "Der Kühler ist voller Staub, die Paste trocken.",
+      "zh_CN": "散热器被灰尘堵死，硅脂也干了。"
+     },
+     "useful": true,
+     "minutes": 10
+    },
+    {
+     "id": "virus",
+     "icon": "shield",
+     "label": {
+      "ru": "Проверить на вирусы",
+      "en": "Scan for viruses",
+      "de": "Nach Viren suchen",
+      "zh_CN": "查杀病毒"
+     },
+     "result": {
+      "ru": "Вирусов не найдено.",
+      "en": "No viruses found.",
+      "de": "Keine Viren gefunden.",
+      "zh_CN": "没有发现病毒。"
+     },
+     "useful": false,
+     "minutes": 30
+    },
+    {
+     "id": "ram",
+     "icon": "memory-stick",
+     "label": {
+      "ru": "Тест памяти",
+      "en": "Memory test",
+      "de": "Speichertest",
+      "zh_CN": "内存测试"
+     },
+     "result": {
+      "ru": "Память работает без ошибок.",
+      "en": "The memory passes without errors.",
+      "de": "Der Speicher läuft fehlerfrei.",
+      "zh_CN": "内存测试没有错误。"
+     },
+     "useful": false,
+     "minutes": 25
+    }
+   ],
+   "causes": [
+    {
+     "id": "heat",
+     "label": {
+      "ru": "Перегрев: пыль и сухая паста",
+      "en": "Overheating: dust and dry paste",
+      "de": "Überhitzung: Staub und trockene Paste",
+      "zh_CN": "过热：积灰和硅脂干涸"
+     },
+     "correct": true
+    },
+    {
+     "id": "virus",
+     "label": {
+      "ru": "Вирус выключает компьютер",
+      "en": "A virus shuts it down",
+      "de": "Ein Virus schaltet ihn ab",
+      "zh_CN": "病毒导致关机"
+     },
+     "correct": false
+    },
+    {
+     "id": "ram",
+     "label": {
+      "ru": "Неисправна память",
+      "en": "Faulty memory",
+      "de": "Defekter Speicher",
+      "zh_CN": "内存故障"
+     },
+     "correct": false
+    },
+    {
+     "id": "win",
+     "label": {
+      "ru": "Сломалась система",
+      "en": "The system is broken",
+      "de": "Das System ist kaputt",
+      "zh_CN": "系统损坏"
+     },
+     "correct": false
+    }
+   ],
+   "fix": {
+    "ru": "Продули радиатор, заменили термопасту, температура под нагрузкой 72 °C.",
+    "en": "Cleaned the heatsink and replaced the paste; 72 °C under load.",
+    "de": "Kühler gereinigt und Paste erneuert; 72 °C unter Last.",
+    "zh_CN": "清理散热器并更换硅脂，满载温度 72 °C。"
+   },
+   "tip": {
+    "ru": "Если компьютер гаснет под нагрузкой и долго не включается, первым делом смотри температуры.",
+    "en": "If a PC dies under load and takes a while to come back, check temperatures first.",
+    "de": "Geht der PC unter Last aus und startet erst später, prüfe zuerst die Temperaturen.",
+    "zh_CN": "电脑在高负载下关机、过一会才能开，先看温度。"
+   }
+  },
+  {
+   "id": "c02",
+   "name": {
+    "ru": "Игорь Петрович",
+    "en": "Mr. Petrov",
+    "de": "Herr Petrow",
+    "zh_CN": "彼得罗夫先生"
+   },
+   "color": "#2f8cff",
+   "device": "laptop",
+   "difficulty": 2,
+   "reward": 60,
+   "job": {
+    "ru": "Ноутбук не заряжается",
+    "en": "Laptop will not charge",
+    "de": "Laptop lädt nicht",
+    "zh_CN": "笔记本充不进电"
+   },
+   "story": {
+    "ru": "Подключаю зарядку, а индикатор моргает и гаснет. Ноутбук работает, только пока провод держать под углом.",
+    "en": "I plug in the charger and the light blinks and dies. The laptop only works while I hold the cable at an angle.",
+    "de": "Ich stecke das Ladegerät ein, die Leuchte blinkt kurz und geht aus. Er lädt nur, wenn ich das Kabel schräg halte.",
+    "zh_CN": "插上充电器，指示灯闪一下就灭了。只有把线按着某个角度才能用。"
+   },
+   "actions": [
+    {
+     "id": "look",
+     "icon": "scan-eye",
+     "label": {
+      "ru": "Осмотреть разъём",
+      "en": "Inspect the socket",
+      "de": "Buchse prüfen",
+      "zh_CN": "检查接口"
+     },
+     "result": {
+      "ru": "Разъём питания расшатан и болтается в корпусе.",
+      "en": "The power jack is loose and wobbles in the case.",
+      "de": "Die Strombuchse ist locker und wackelt im Gehäuse.",
+      "zh_CN": "电源接口松动，在机壳里晃。"
+     },
+     "useful": true,
+     "minutes": 5
+    },
+    {
+     "id": "psu",
+     "icon": "plug",
+     "label": {
+      "ru": "Проверить зарядку",
+      "en": "Test the charger",
+      "de": "Ladegerät testen",
+      "zh_CN": "测试充电器"
+     },
+     "result": {
+      "ru": "Зарядка выдаёт нужные 19 вольт.",
+      "en": "The charger delivers the right 19 volts.",
+      "de": "Das Netzteil liefert die richtigen 19 Volt.",
+      "zh_CN": "充电器输出正常的 19 伏。"
+     },
+     "useful": true,
+     "minutes": 5
+    },
+    {
+     "id": "batt",
+     "icon": "battery-warning",
+     "label": {
+      "ru": "Снять батарею",
+      "en": "Remove the battery",
+      "de": "Akku entfernen",
+      "zh_CN": "取下电池"
+     },
+     "result": {
+      "ru": "Батарея не вздута, ёмкость в норме.",
+      "en": "The battery is not swollen and has fair capacity.",
+      "de": "Der Akku ist nicht gebläht und hat noch Kapazität.",
+      "zh_CN": "电池没有鼓包，容量正常。"
+     },
+     "useful": false,
+     "minutes": 10
+    },
+    {
+     "id": "drivers",
+     "icon": "settings",
+     "label": {
+      "ru": "Переставить драйверы",
+      "en": "Reinstall drivers",
+      "de": "Treiber neu installieren",
+      "zh_CN": "重装驱动"
+     },
+     "result": {
+      "ru": "Ничего не изменилось.",
+      "en": "Nothing changed.",
+      "de": "Nichts hat sich geändert.",
+      "zh_CN": "没有任何变化。"
+     },
+     "useful": false,
+     "minutes": 20
+    },
+    {
+     "id": "open",
+     "icon": "wrench",
+     "label": {
+      "ru": "Вскрыть корпус",
+      "en": "Open it up",
+      "de": "Gehäuse öffnen",
+      "zh_CN": "拆开机身"
+     },
+     "result": {
+      "ru": "Пайка разъёма треснула.",
+      "en": "The solder of the jack is cracked.",
+      "de": "Die Lötstelle der Buchse ist gerissen.",
+      "zh_CN": "接口焊点开裂。"
+     },
+     "useful": true,
+     "minutes": 15
+    },
+    {
+     "id": "bios",
+     "icon": "microchip",
+     "label": {
+      "ru": "Сбросить BIOS",
+      "en": "Reset the BIOS",
+      "de": "BIOS zurücksetzen",
+      "zh_CN": "重置 BIOS"
+     },
+     "result": {
+      "ru": "Без изменений.",
+      "en": "No change.",
+      "de": "Keine Änderung.",
+      "zh_CN": "没有变化。"
+     },
+     "useful": false,
+     "minutes": 10
+    }
+   ],
+   "causes": [
+    {
+     "id": "jack",
+     "label": {
+      "ru": "Сломан разъём питания",
+      "en": "Broken power jack",
+      "de": "Defekte Strombuchse",
+      "zh_CN": "电源接口损坏"
+     },
+     "correct": true
+    },
+    {
+     "id": "batt",
+     "label": {
+      "ru": "Умерла батарея",
+      "en": "Dead battery",
+      "de": "Kaputter Akku",
+      "zh_CN": "电池报废"
+     },
+     "correct": false
+    },
+    {
+     "id": "charger",
+     "label": {
+      "ru": "Сгорела зарядка",
+      "en": "Burnt charger",
+      "de": "Verbranntes Ladegerät",
+      "zh_CN": "充电器烧坏"
+     },
+     "correct": false
+    }
+   ],
+   "fix": {
+    "ru": "Перепаяли разъём питания и проверили зарядку.",
+    "en": "Resoldered the power jack and tested charging.",
+    "de": "Strombuchse neu eingelötet und Laden geprüft.",
+    "zh_CN": "重新焊接电源接口并测试充电。"
+   },
+   "tip": {
+    "ru": "Если ноутбук заряжается только под углом, виноват разъём, а не батарея.",
+    "en": "If it charges only at an angle, blame the jack, not the battery.",
+    "de": "Lädt er nur schräg, liegt es an der Buchse, nicht am Akku.",
+    "zh_CN": "只能按角度充电时，问题在接口而不是电池。"
+   }
+  },
+  {
+   "id": "c03",
+   "name": {
+    "ru": "Тимур",
+    "en": "Timur",
+    "de": "Timur",
+    "zh_CN": "铁木尔"
+   },
+   "color": "#22b45e",
+   "device": "gpu",
+   "difficulty": 3,
+   "reward": 90,
+   "job": {
+    "ru": "Полосы на экране",
+    "en": "Stripes on the screen",
+    "de": "Streifen auf dem Bildschirm",
+    "zh_CN": "屏幕出现条纹"
+   },
+   "story": {
+    "ru": "После жаркого лета в играх появились цветные квадраты и полосы. Иногда экран вообще чёрный.",
+    "en": "After a hot summer, colourful squares and stripes appear in games. Sometimes the screen is just black.",
+    "de": "Nach einem heißen Sommer erscheinen in Spielen bunte Quadrate und Streifen. Manchmal bleibt der Bildschirm schwarz.",
+    "zh_CN": "炎热的夏天过后，游戏里出现彩色方块和条纹，有时屏幕直接黑掉。"
+   },
+   "actions": [
+    {
+     "id": "swap",
+     "icon": "refresh-cw",
+     "label": {
+      "ru": "Другая видеокарта",
+      "en": "Try another card",
+      "de": "Andere Karte testen",
+      "zh_CN": "换一张显卡"
+     },
+     "result": {
+      "ru": "С другой картой всё идеально.",
+      "en": "With another card everything is perfect.",
+      "de": "Mit einer anderen Karte ist alles perfekt.",
+      "zh_CN": "换卡后一切正常。"
+     },
+     "useful": true,
+     "minutes": 10
+    },
+    {
+     "id": "cable",
+     "icon": "plug",
+     "label": {
+      "ru": "Заменить кабель",
+      "en": "Swap the cable",
+      "de": "Kabel tauschen",
+      "zh_CN": "更换线缆"
+     },
+     "result": {
+      "ru": "Полосы остались.",
+      "en": "The stripes are still there.",
+      "de": "Die Streifen bleiben.",
+      "zh_CN": "条纹依旧。"
+     },
+     "useful": false,
+     "minutes": 5
+    },
+    {
+     "id": "temp",
+     "icon": "thermometer",
+     "label": {
+      "ru": "Нагрузочный тест",
+      "en": "Stress test",
+      "de": "Stresstest",
+      "zh_CN": "压力测试"
+     },
+     "result": {
+      "ru": "Артефакты появляются даже на холодной карте.",
+      "en": "Artefacts appear even when the card is cold.",
+      "de": "Artefakte erscheinen auch bei kalter Karte.",
+      "zh_CN": "显卡温度很低时也会花屏。"
+     },
+     "useful": true,
+     "minutes": 15
+    },
+    {
+     "id": "scope",
+     "icon": "microscope",
+     "label": {
+      "ru": "Под микроскоп",
+      "en": "Under the microscope",
+      "de": "Unterm Mikroskop",
+      "zh_CN": "放大检查"
+     },
+     "result": {
+      "ru": "Под чипом памяти трещины в припое.",
+      "en": "Cracked solder balls under a memory chip.",
+      "de": "Risse in den Lötkugeln unter einem Speicherchip.",
+      "zh_CN": "显存芯片下方焊球开裂。"
+     },
+     "useful": true,
+     "minutes": 20
+    }
+   ],
+   "causes": [
+    {
+     "id": "vram",
+     "label": {
+      "ru": "Отвал чипа видеопамяти",
+      "en": "A failing video memory chip",
+      "de": "Defekter Grafikspeicher",
+      "zh_CN": "显存芯片虚焊"
+     },
+     "correct": true
+    },
+    {
+     "id": "cable",
+     "label": {
+      "ru": "Плохой кабель",
+      "en": "A bad cable",
+      "de": "Ein schlechtes Kabel",
+      "zh_CN": "线缆不良"
+     },
+     "correct": false
+    },
+    {
+     "id": "monitor",
+     "label": {
+      "ru": "Сломан монитор",
+      "en": "A broken monitor",
+      "de": "Defekter Monitor",
+      "zh_CN": "显示器损坏"
+     },
+     "correct": false
+    }
+   ],
+   "fix": {
+    "ru": "Перекатали чип видеопамяти на паяльной станции.",
+    "en": "Reballed the memory chip on the rework station.",
+    "de": "Speicherchip an der Rework-Station neu verlötet.",
+    "zh_CN": "在返修台上重植显存芯片。"
+   },
+   "tip": {
+    "ru": "Замена заведомо исправной детали — самый быстрый способ найти виновника.",
+    "en": "Swapping in a known good part is the fastest way to find the culprit.",
+    "de": "Ein bekannt intaktes Teil einzusetzen, ist der schnellste Weg zum Täter.",
+    "zh_CN": "用确认完好的部件替换，是最快找到故障的方法。"
+   }
+  },
+  {
+   "id": "c04",
+   "name": {
+    "ru": "Ольга",
+    "en": "Olga",
+    "de": "Olga",
+    "zh_CN": "奥尔加"
+   },
+   "color": "#8b5cf6",
+   "device": "drive",
+   "difficulty": 2,
+   "reward": 70,
+   "job": {
+    "ru": "Диск щёлкает",
+    "en": "The drive is clicking",
+    "de": "Die Festplatte klackt",
+    "zh_CN": "硬盘咔哒响"
+   },
+   "story": {
+    "ru": "Диск с фотографиями начал щёлкать и не открывается. Там свадьба и дети, спасите пожалуйста!",
+    "en": "The drive with my photos started clicking and won't open. Wedding and kids are on it, please save them!",
+    "de": "Die Platte mit meinen Fotos klackt und öffnet sich nicht. Hochzeit und Kinder, bitte rettet sie!",
+    "zh_CN": "存照片的硬盘开始咔哒响，打不开了。里面是婚礼和孩子的照片，求求你们救救！"
+   },
+   "actions": [
+    {
+     "id": "listen",
+     "icon": "ear",
+     "label": {
+      "ru": "Приложить ухо",
+      "en": "Listen closely",
+      "de": "Genau hinhören",
+      "zh_CN": "仔细听"
+     },
+     "result": {
+      "ru": "Ритмичные щелчки: головки бьются.",
+      "en": "A rhythmic click: the heads are failing.",
+      "de": "Rhythmisches Klacken: die Köpfe sind defekt.",
+      "zh_CN": "有节奏的咔哒声：磁头故障。"
+     },
+     "useful": true,
+     "minutes": 5
+    },
+    {
+     "id": "check",
+     "icon": "list-checks",
+     "label": {
+      "ru": "Запустить проверку диска",
+      "en": "Run a disk check",
+      "de": "Datenträgerprüfung",
+      "zh_CN": "运行磁盘检查"
+     },
+     "result": {
+      "ru": "Щелчки усилились, так делать нельзя!",
+      "en": "The clicking got worse; never do that!",
+      "de": "Das Klacken wird lauter; bloß nicht!",
+      "zh_CN": "咔哒声更大了，千万别这么做！"
+     },
+     "useful": false,
+     "minutes": 30
+    },
+    {
+     "id": "smart",
+     "icon": "activity",
+     "label": {
+      "ru": "Прочитать SMART",
+      "en": "Read SMART",
+      "de": "SMART auslesen",
+      "zh_CN": "读取 SMART"
+     },
+     "result": {
+      "ru": "Много переназначенных секторов.",
+      "en": "Lots of reallocated sectors.",
+      "de": "Viele neu zugewiesene Sektoren.",
+      "zh_CN": "大量重映射扇区。"
+     },
+     "useful": true,
+     "minutes": 10
+    },
+    {
+     "id": "cold",
+     "icon": "snowflake",
+     "label": {
+      "ru": "Положить в морозилку",
+      "en": "Put it in the freezer",
+      "de": "Ins Gefrierfach legen",
+      "zh_CN": "放进冰箱"
+     },
+     "result": {
+      "ru": "Миф! На диске появится конденсат.",
+      "en": "A myth! It gets condensation inside.",
+      "de": "Ein Mythos! Es bildet sich Kondenswasser.",
+      "zh_CN": "这是谣言！里面会结露。"
+     },
+     "useful": false,
+     "minutes": 15
+    }
+   ],
+   "causes": [
+    {
+     "id": "heads",
+     "label": {
+      "ru": "Неисправны головки",
+      "en": "Failing heads",
+      "de": "Defekte Köpfe",
+      "zh_CN": "磁头损坏"
+     },
+     "correct": true
+    },
+    {
+     "id": "cable",
+     "label": {
+      "ru": "Плохой кабель",
+      "en": "A bad cable",
+      "de": "Schlechtes Kabel",
+      "zh_CN": "线缆问题"
+     },
+     "correct": false
+    },
+    {
+     "id": "virus",
+     "label": {
+      "ru": "Вирус",
+      "en": "A virus",
+      "de": "Ein Virus",
+      "zh_CN": "病毒"
+     },
+     "correct": false
+    }
+   ],
+   "fix": {
+    "ru": "Сняли образ диска сектор за сектором и восстановили фото с копии.",
+    "en": "Imaged the drive sector by sector and recovered the photos from the copy.",
+    "de": "Sektor für Sektor ein Abbild gezogen und Fotos aus der Kopie gerettet.",
+    "zh_CN": "逐扇区制作镜像，从副本中恢复照片。"
+   },
+   "tip": {
+    "ru": "Щёлкающий диск выключают сразу. Каждое включение уносит данные.",
+    "en": "Power off a clicking drive at once. Every start loses data.",
+    "de": "Eine klackende Platte sofort ausschalten. Jeder Start kostet Daten.",
+    "zh_CN": "硬盘异响要立刻断电，每多开一次数据就少一分。"
+   }
+  }
+ ]
+}
