@@ -110,9 +110,11 @@ static func _small_talk(kind: String, found: Array, out: Dictionary) -> bool:
 	var pers := str(out.pers)
 	if "joke" in found:
 		out.mood = 1
+		out["voice"] = true
 		_say(out, "TK_JOKE")
 	elif "about" in found or (kind == "buyer" and "why" in found):
 		out.mood = 1
+		out["voice"] = true
 		var who := str(out.who).trim_prefix("NM_")
 		if _has("TK_ME_" + who):
 			# the stories take turns
@@ -124,6 +126,7 @@ static func _small_talk(kind: String, found: Array, out: Dictionary) -> bool:
 		else:
 			_say(out, "TK_B_FOR_" + pers.to_upper())
 	elif kind == "order" and "history" in found:
+		out["voice"] = true
 		_say(out, "TK_HIST_" + pers.to_upper())
 	elif "nice" in found and found.size() == 1:
 		out.mood = 2

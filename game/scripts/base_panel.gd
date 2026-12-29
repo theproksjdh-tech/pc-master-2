@@ -25,6 +25,8 @@ var _head: Dictionary = {}
 var _money_label: Label
 var _money_seen := -999999999
 var _dirty := false
+## the open conversation (scripts/phone/chat_view.gd); it covers the whole panel
+var chat: Control
 
 
 # ---------------------------------------------------------------- overridables
@@ -51,7 +53,7 @@ func build() -> void:
 
 ## Full panels leave room for the bottom dock under them.
 func with_dock() -> bool:
-	return true
+	return chat == null
 
 
 ## True: only the lower part of the screen is covered, the 3D view stays visible above.
@@ -482,6 +484,24 @@ static func deal_title(l: Dictionary) -> String:
 		if cat in l.get("visible", []) and l.pc.parts.has(cat):
 			names.append(Data.short_name(str(l.pc.parts[cat].id)))
 	return String(TranslationServer.translate("PH_PC")) + ("" if names.is_empty() else ": " + ", ".join(names))
+
+
+## The conversation slides in over the panel. what: {"client": key} or {"deal": listing, "live": bool}.
+func open_chat(what: Dictionary) -> void:
+	if chat != null:
+		chat.queue_free()
+	chat = load("res://scripts/phone/chat_view.gd").new()
+	chat.setup(self, what)
+	add_child(chat)
+
+
+func close_chat() -> void:
+	if chat == null:
+		return
+	var c := chat
+	chat = null
+	c.leave()
+	mark_dirty()
 
 
 ## Overridden by the panels that can show a conversation themselves (phone, place page).

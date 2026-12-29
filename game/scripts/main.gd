@@ -801,7 +801,7 @@ func _on_messages() -> void:
 		return
 	# no toast: the phone badge says it; a sound is enough
 	for who in news:
-		if _quiet.has(who) or (current_id == "phone" and str(current_panel.get("thread")) == who):
+		if _quiet.has(who) or (current_panel != null and current_panel.chat != null and current_panel.chat.client == who):
 			continue
 		Sfx.play("msg")
 		break

@@ -33,7 +33,7 @@ const FLOAT_KEYS := ["d", "paste", "cables", "hue"]
 const SAVE_KEYS := ["money", "debt", "rep", "xp", "level", "day", "minute", "home", "place", "city", "tools", "inventory", "pcs",
 	"bench_pc", "orders", "threads", "unread", "deliveries", "used", "flea", "stalls", "selling", "chips", "chip_stall", "reviews",
 	"stats", "today", "event", "quest_i", "daily", "settings", "started", "tutorial", "week_paid", "skills", "sales", "workers",
-	"home_city", "streak", "_uid"]
+	"home_city", "streak", "_uid", "bought_talks"]
 
 ## Typical computers clients bring. tier follows the player level.
 const RIGS := [
@@ -101,6 +101,8 @@ var threads := {}
 var unread := {}
 var deliveries: Array = []
 var used: Array = []
+## listings already bought: their talks stay in the messenger
+var bought_talks: Array = []
 var flea: Array = []
 var stalls := {}          # "pawn", "scrap", "auction", "club", "port_market", "tech_surplus" -> listings
 var selling: Array = []
@@ -176,6 +178,7 @@ func _reset() -> void:
 	unread = {}
 	deliveries = []
 	used = []
+	bought_talks = []
 	flea = []
 	stalls = {}
 	selling = []
@@ -303,9 +306,10 @@ func _repair_save() -> void:
 	var keep := func(l): return l.has("pc") or Data.parts.has(l.get("id", ""))
 	used = used.filter(keep)
 	flea = flea.filter(keep)
+	bought_talks = bought_talks.filter(keep)
 	for k in stalls:
 		stalls[k] = stalls[k].filter(keep)
-	for m in [used, flea] + stalls.values():
+	for m in [used, flea, bought_talks] + stalls.values():
 		for l in m:
 			if l.has("pc"):
 				_repair_pc(l.pc)

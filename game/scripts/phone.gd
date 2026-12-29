@@ -7,44 +7,34 @@ const APPS := ["chats", "shop", "market", "bank"]
 const APP_TABS := [["SH_APP_CHATS", "message-circle"], ["SH_APP_SHOP", "shopping-cart"], ["SH_APP_MARKET", "tag"], ["SH_APP_BANK", "landmark"]]
 
 var app := "chats"
-var thread := ""
 var shop_cat := ""
 ## filter chip of a shop category: "" all, "used" second-hand, else a brand
 var brand := ""
 ## market filter: "" all, "pc" whole computers, "part" parts
 var ads := ""
-## the listing we are talking about, and the open conversation
-var deal: Dictionary = {}
-var chat: Control
-
-const ChatView := preload("res://scripts/phone/chat_view.gd")
+## messenger folder: "" all, "orders", "buyers", "sellers"
+var folder := ""
 
 
 func _ready() -> void:
 	if arg is Dictionary:
 		app = str(arg.get("app", "chats"))
-		thread = str(arg.get("thread", ""))
 		shop_cat = str(arg.get("cat", ""))
-		deal = arg.get("deal", {})
 	super()
+	if arg is Dictionary:
+		if str(arg.get("thread", "")) != "":
+			open_chat({"client": str(arg.thread)})
+		elif arg.has("deal"):
+			open_chat({"deal": arg.deal})
 
 
 func title() -> String:
-	if not deal.is_empty():
-		return tr(str(deal.get("seller", "")))
-	if thread != "":
-		return who(thread)
 	if app == "shop":
 		return "SH_SHOPCAT_" + shop_cat.to_upper() if shop_cat != "" else "SH_SHOP_NAME"
 	return "SH_PHONE"
 
 
 func subtitle() -> String:
-	if not deal.is_empty():
-		return tr("SH_APP_MARKET")
-	if thread != "":
-		var key := str((Data.CLIENTS.get(thread, {}) as Dictionary).get("who", ""))
-		return tr(key) if key != "" else tr("SH_APP_CHATS")
 	if app == "shop":
 		return tr("SH_SHOP_NAME") if shop_cat != "" else tr("SH_SHOP_PICK")
 	return tr(str(APP_TABS[maxi(0, APPS.find(app))][0]))
@@ -57,11 +47,9 @@ func watch() -> Array:
 func handle_back() -> bool:
 	if super():
 		return true
-	if thread != "" or not deal.is_empty():
-		thread = ""
-		deal = {}
-		scroller.scroll_vertical = 0
-		mark_dirty()
+	if chat != null:
+		if not chat.back():
+			close_chat()
 		return true
 	if app == "shop" and shop_cat != "":
 		_open_cat("")
@@ -70,31 +58,14 @@ func handle_back() -> bool:
 
 
 func open_deal(l: Dictionary) -> void:
-	deal = l
-	mark_dirty()
-
-
-## The conversation stays the same node while it is open, so the text field keeps its focus.
-func _talk() -> bool:
-	var want := thread != "" or not deal.is_empty()
-	if chat != null and (not want or chat.client != thread or not is_same(chat.deal, deal)):
-		chat.queue_free()
-		chat = null
-	scroller.visible = not want
-	if not want:
-		return false
-	if chat == null:
-		chat = ChatView.new()
-		chat.setup(self, {"client": thread, "deal": deal})
-		scroller.get_parent().add_child(chat)
-	else:
-		chat.refresh()
-	return true
+	open_chat({"deal": l})
 
 
 func build() -> void:
-	if _talk():
-		return
+	if chat != null:
+		chat.refresh()
+		if chat.covers():
+			return
 	if app == "shop" and shop_cat != "":
 		_build_category()
 		return
@@ -126,134 +97,180 @@ func _order_for(client: String) -> Dictionary:
 	return {}
 
 
+## Chat list: search, folders, and a row per person with the last message.
 func _build_chats() -> void:
-	var names: Array = Game.threads.keys()
-	names.sort_custom(func(a, b):
-		var ma: Dictionary = (Game.threads[a] as Array)[-1]
-		var mb: Dictionary = (Game.threads[b] as Array)[-1]
-		return int(ma.get("day", 0)) * 1440 + int(ma.get("minute", 0)) > int(mb.get("day", 0)) * 1440 + int(mb.get("minute", 0)))
-	var deals: Array = Game.used.filter(func(l): return _wrote(l))
-	for l in deals:
-		body.add_child(_deal_row(l))
-	if names.is_empty() and deals.is_empty():
+	var rows: Array = []
+	for n in Game.threads:
+		var id := str(n)
+		var msgs: Array = Game.threads[n]
+		if msgs.is_empty():
+			continue
+		var kind := "buyers" if Data.BUYERS.has(id) else "orders"
+		rows.append({"who": id, "kind": kind, "m": msgs[-1], "unread": main.unread(id), "offer": str(_order_for(id).get("stage", "")) == "offer",
+			"open": func(): _open_thread(id)})
+	for l in Game.used + Game.bought_talks:
+		var talk: Array = (l.get("mem", {}) as Dictionary).get("chat", [])
+		if talk.any(func(m): return str(m.from) == "me"):
+			var lot: Dictionary = l
+			rows.append({"who": str(l.get("seller", "")), "kind": "sellers", "m": talk[-1], "unread": 0, "offer": false,
+				"open": func(): open_deal(lot), "about": deal_title(l)})
+	rows.sort_custom(func(a, b): return int(a.m.get("day", 0)) * 1440 + int(a.m.get("minute", 0)) > int(b.m.get("day", 0)) * 1440 + int(b.m.get("minute", 0)))
+	if rows.is_empty():
 		empty_note("SH_NO_CHATS", "message-circle", "SH_NO_CHATS_D")
 		body.add_child(UI.button(tr("SH_WAIT_HOUR"), func():
 			Game.add_time(60)
 			Sfx.play("pop"), UI.GREEN, 88, 24, "clock"))
 		return
-	for n in names:
-		var id := str(n)
-		var shown := who(id)
-		var msgs: Array = Game.threads[n]
-		var o := _order_for(id)
-		var t := tap_card(func(): _open_thread(id), UI.CARD, 12, 22)
-		t.add_to_group("tut:chat:" + id)
-		var h := UI.hbox(14)
-		t.add_child(h)
-		h.add_child(face(id, 76))
-		var v := UI.vbox(2)
-		v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		v.alignment = BoxContainer.ALIGNMENT_CENTER
-		h.add_child(v)
-		v.add_child(UI.label(shown, 23, UI.TEXT, false, UI.font_bold))
-		var last := UI.label(msg_text(msgs[-1]) if not msgs.is_empty() else "", 18, UI.MUTED)
-		last.clip_text = true
-		last.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-		last.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		v.add_child(last)
-		var mark: Control
-		if str(o.get("stage", "")) == "offer":
-			mark = UI.badge(tr("SH_NEW_ORDER"), UI.ACCENT, 18, "sparkles")
-		elif main.unread(id) > 0:
-			mark = UI.badge(str(main.unread(id)), UI.ACCENT, 20, "message-circle")
-		else:
-			mark = UI.icon("chevron-right", UI.MUTED, 34)
-		mark.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		h.add_child(mark)
-		body.add_child(t)
+	# edge to edge, like a real messenger
+	var wide := MarginContainer.new()
+	wide.add_theme_constant_override("margin_left", -M)
+	wide.add_theme_constant_override("margin_right", -M)
+	body.add_child(wide)
+	var app_box := PanelContainer.new()
+	app_box.add_theme_stylebox_override("panel", UI.box(Tg.BAR, 0, 0))
+	wide.add_child(app_box)
+	var col := UI.vbox(0)
+	app_box.add_child(col)
+	var sm := MarginContainer.new()
+	for k in ["margin_left", "margin_right"]:
+		sm.add_theme_constant_override(k, 16)
+	sm.add_theme_constant_override("margin_top", 14)
+	sm.add_theme_constant_override("margin_bottom", 6)
+	col.add_child(sm)
+	var find := LineEdit.new()
+	find.placeholder_text = tr("TG_SEARCH")
+	find.custom_minimum_size.y = 64
+	find.context_menu_enabled = false
+	find.right_icon = Icons.tex("search", 28)
+	find.add_theme_font_size_override("font_size", 22)
+	find.add_theme_color_override("font_color", Tg.TEXT)
+	find.add_theme_color_override("font_placeholder_color", Tg.MUTED)
+	for k in ["normal", "focus"]:
+		var fb := UI.box(Tg.FIELD, 32, 0)
+		fb.content_margin_left = 26
+		fb.content_margin_right = 22
+		find.add_theme_stylebox_override(k, fb)
+	sm.add_child(find)
+	col.add_child(_folders(rows))
+	var none := UI.label(tr("TG_NOTHING"), 21, Tg.MUTED)
+	none.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	none.custom_minimum_size.y = 120
+	none.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	none.visible = false
+	var shown: Array = []
+	for r in rows:
+		if folder == "" or r.kind == folder:
+			var c := _chat_row(r)
+			col.add_child(c)
+			shown.append([c, (who(r.who) + " " + Tg.preview(r.m)).to_lower()])
+	col.add_child(none)
+	none.visible = shown.is_empty()
+	find.text_changed.connect(func(q: String):
+		var any := false
+		for s in shown:
+			(s[0] as Control).visible = q.strip_edges() == "" or str(s[1]).contains(q.strip_edges().to_lower())
+			any = any or (s[0] as Control).visible
+		none.visible = not any)
 
 
-func _wrote(l: Dictionary) -> bool:
-	return ((l.get("mem", {}) as Dictionary).get("chat", []) as Array).any(func(m): return str(m.from) == "me")
+func _folders(rows: Array) -> Control:
+	var sc := UI.hscroll()
+	sc.custom_minimum_size.y = 66
+	var h := UI.hbox(0)
+	sc.add_child(h)
+	for f in [["", "SH_ALL"], ["orders", "TG_F_ORDERS"], ["buyers", "TG_F_BUYERS"], ["sellers", "TG_F_SELLERS"]]:
+		var id := str(f[0])
+		var on := folder == id
+		var n := 0
+		for r in rows:
+			if (id == "" or r.kind == id) and (r.offer or int(r.unread) > 0):
+				n += 1
+		var b := Button.new()
+		b.focus_mode = Control.FOCUS_NONE
+		b.text = tr(str(f[1])) + ("  %d" % n if n > 0 else "")
+		b.add_theme_font_override("font", UI.font_bold)
+		b.add_theme_font_size_override("font_size", 21)
+		var sb := UI.box(Color(0, 0, 0, 0), 0, 0)
+		sb.border_color = Tg.LINK
+		sb.border_width_bottom = 5 if on else 0
+		sb.content_margin_left = 20
+		sb.content_margin_right = 20
+		for k in ["normal", "hover", "pressed", "hover_pressed"]:
+			b.add_theme_stylebox_override(k, sb)
+		for k in ["font_color", "font_hover_color", "font_pressed_color"]:
+			b.add_theme_color_override(k, Tg.LINK if on else Tg.MUTED)
+		b.custom_minimum_size.y = 64
+		b.pressed.connect(func():
+			Sfx.play("click")
+			folder = id
+			mark_dirty())
+		b.add_to_group("tut:folder_" + (id if id != "" else "all"))
+		h.add_child(b)
+	return sc
 
 
-func _deal_row(l: Dictionary) -> Control:
-	var t := tap_card(func(): open_deal(l), UI.CARD, 12, 22)
-	var h := UI.hbox(14)
-	t.add_child(h)
-	h.add_child(face(str(l.get("seller", "")), 76))
-	var v := UI.vbox(2)
+func _chat_row(r: Dictionary) -> Control:
+	var t := tap_card(r.open, Tg.BAR, 0, 0)
+	t.add_to_group("tut:chat:" + str(r.who))
+	var m := MarginContainer.new()
+	m.add_theme_constant_override("margin_left", 16)
+	m.add_theme_constant_override("margin_right", 18)
+	m.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	t.add_child(m)
+	var h := UI.hbox(16)
+	h.custom_minimum_size.y = 108
+	m.add_child(h)
+	h.add_child(Tg.avatar(str(r.who), 84, true))
+	var v := UI.vbox(3)
 	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	v.alignment = BoxContainer.ALIGNMENT_CENTER
 	h.add_child(v)
-	v.add_child(UI.label(tr(str(l.get("seller", ""))), 23, UI.TEXT, false, UI.font_bold))
-	v.add_child(Kit.clamp_lines(wrap_label(deal_title(l), 18, UI.MUTED), 1))
-	h.add_child(Kit.pill(UI.money(int(l.price)), "tag", UI.CARD2, UI.MONEY, 20))
+	var l1 := UI.hbox(8)
+	v.add_child(l1)
+	var name := UI.label(who(str(r.who)), 24, Tg.TEXT, false, UI.font_bold)
+	name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	name.clip_text = true
+	name.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	l1.add_child(name)
+	var mine := str(r.m.get("from", "")) == "me"
+	if mine:
+		var ck := Control.new()
+		ck.custom_minimum_size = Vector2(28, 20)
+		ck.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		ck.draw.connect(func():
+			ck.draw_polyline(PackedVector2Array([Vector2(1, 10), Vector2(6, 15.5), Vector2(17, 3)]), Tg.LINK, 2.2, true)
+			ck.draw_polyline(PackedVector2Array([Vector2(13, 14), Vector2(14.5, 15.5), Vector2(25.5, 3)]), Tg.LINK, 2.2, true))
+		l1.add_child(ck)
+	var day := int(r.m.get("day", 0))
+	l1.add_child(UI.label(clock(int(r.m.get("minute", 0))) if day == Game.day else Tg.day_name(day), 18, Tg.MUTED))
+	var l2 := UI.hbox(8)
+	v.add_child(l2)
+	if mine:
+		l2.add_child(UI.label(tr("TG_YOU").strip_edges(), 21, Tg.LINK))
+	var st := str(r.m.get("kind", "")) == "sticker"
+	if st:
+		var e := TextureRect.new()
+		e.texture = Tg.emoji(str(r.m.get("st", "1f600")))
+		e.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		e.custom_minimum_size = Vector2(26, 26)
+		e.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		l2.add_child(e)
+	var last := UI.label(Tg.preview(r.m), 21, Tg.LINK if st or str(r.m.get("kind", "")) == "voice" else Tg.MUTED)
+	last.clip_text = true
+	last.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	last.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	l2.add_child(last)
+	if r.offer:
+		l2.add_child(UI.badge(tr("SH_NEW_ORDER"), Tg.GOOD, 17))
+	if int(r.unread) > 0:
+		l2.add_child(UI.badge(str(int(r.unread)), Tg.ACC, 18))
+	# thin line between the rows, from the text to the edge
+	t.draw.connect(func(): t.draw_rect(Rect2(116, t.size.y - 1.5, t.size.x, 1.5), Tg.LINE))
 	return t
 
 
 func _open_thread(client: String) -> void:
-	thread = client
-	scroller.scroll_vertical = 0
-	mark_dirty()
-
-
-func _order_card(o: Dictionary) -> Control:
-	var card := UI.card(UI.CARD, 16, 24)
-	var v := UI.vbox(12)
-	card.add_child(v)
-	var h := UI.hbox(14)
-	v.add_child(h)
-	var type := str(o.get("type", "repair"))
-	h.add_child(disc(order_icon(type), UI.TEXT, 72))
-	var tv := UI.vbox(1)
-	tv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	tv.alignment = BoxContainer.ALIGNMENT_CENTER
-	h.add_child(tv)
-	tv.add_child(wrap_label(order_name(type), 22, UI.TEXT, true))
-	tv.add_child(wrap_label(Game.order_symptom(o), 18, UI.MUTED))
-	var req: String = Game.order_requirement(o)
-	if req != "":
-		tv.add_child(wrap_label(req, 18, UI.WARN, true))
-	var row := HFlowContainer.new()
-	row.add_theme_constant_override("h_separation", 8)
-	row.add_theme_constant_override("v_separation", 8)
-	row.add_child(Kit.pill(UI.money(int(o.get("pay", 0))), "coins", UI.CARD2, UI.MONEY, 22))
-	if int(o.get("budget", 0)) > 0:
-		row.add_child(UI.badge(tr("SH_BUDGET").format({"v": UI.money(int(o.budget))}), UI.ACCENT, 18, "coins"))
-	var deadline := int(o.get("deadline", Game.day))
-	row.add_child(UI.badge(tr("SH_DEADLINE").format({"d": deadline}), UI.DANGER if Game.day > deadline else UI.MUTED, 18, "calendar"))
-	v.add_child(row)
-	var stage := str(o.get("stage", ""))
-	if stage == "offer":
-		var bh := UI.hbox(10)
-		v.add_child(bh)
-		var no := UI.button(tr("SH_DECLINE"), func(): _decline(o), UI.CARD2, 92, 24, "x")
-		no.custom_minimum_size.x = 220
-		bh.add_child(no)
-		var yes := UI.button(tr("SH_ACCEPT"), func(): _accept(o), UI.GREEN, 92, 28, "check")
-		yes.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		yes.add_to_group("tut:accept")
-		bh.add_child(yes)
-	elif stage == "pickup":
-		var go := UI.button(tr("SH_PICKUP"), func(): _pickup(o), UI.GREEN, 96, 26, "car")
-		go.add_to_group("tut:pickup")
-		v.add_child(go)
-	else:
-		var pc: Dictionary = Game.find_pc(int(o.get("pc", -1)))
-		if not pc.is_empty() and Game.can_deliver(o, pc):
-			var d := UI.button("%s   %s" % [tr("SH_DELIVER"), UI.money(int(o.get("pay", 0)))], func(): main.deliver_order(o, pc), UI.GREEN, 96, 28)
-			d.add_to_group("tut:deliver")
-			v.add_child(d)
-		else:
-			if not pc.is_empty():
-				var issues: Array = Game.deliver_issues(o, pc)
-				if not issues.is_empty():
-					v.add_child(state_line({"text": tr("SH_LEFT").format({"t": tr(str(issues[0]))}), "color": UI.WARN, "icon": "clipboard-list"}, 18))
-			var b := UI.button(tr("SH_TO_BENCH"), func(): _to_bench(o), UI.GREEN, 92, 26, "wrench")
-			b.add_to_group("tut:tobench")
-			v.add_child(b)
-	return card
+	open_chat({"client": client})
 
 
 func _accept(o: Dictionary) -> void:
@@ -268,7 +285,7 @@ func _accept(o: Dictionary) -> void:
 func _decline(o: Dictionary) -> void:
 	main.dialog(tr("SH_DECLINE_Q"), "", [[tr("SH_DECLINE"), func():
 		Game.decline(o)
-		thread = ""
+		close_chat()
 		mark_dirty(), UI.DANGER], [tr("CANCEL"), func(): pass, UI.CARD2]], true, "x")
 
 

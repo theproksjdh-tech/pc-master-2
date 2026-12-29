@@ -65,7 +65,7 @@ func repair_order() -> void:
 	await m.wait(0.5)
 	check(order.stage == "on_bench", "PC picked up")
 	await m.shot("thread_picked_up")
-	await tap("dock_bench")
+	await tap("tobench")
 	await m.wait(1.0)
 	check(m.current_id == "bench", "bench opens")
 	await m.shot("bench")

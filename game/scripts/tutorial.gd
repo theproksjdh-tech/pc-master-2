@@ -66,7 +66,7 @@ static func _pick_order() -> Dictionary:
 
 
 static func _step(id: String, icon: String, color: Color, title_key: String, text: String, tip: String, targets: Array, act: Callable) -> Dictionary:
-	return {"id": id, "icon": icon, "color": color, "title": title_key, "text": text, "tip": tip, "targets": targets, "act": act}
+	return {"id": id, "icon": icon, "color": color, "title": title_key, "text": text, "tip": tip, "targets": targets + ["back"], "act": act}
 
 
 ## The next useful step for the current game state: {id, icon, color, title (key), text, tip, targets, act}.
