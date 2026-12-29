@@ -33,7 +33,7 @@ const FLOAT_KEYS := ["d", "paste", "cables", "hue"]
 const SAVE_KEYS := ["money", "debt", "rep", "xp", "level", "day", "minute", "home", "place", "city", "tools", "inventory", "pcs",
 	"bench_pc", "orders", "threads", "unread", "deliveries", "used", "flea", "stalls", "selling", "chips", "chip_stall", "reviews",
 	"stats", "today", "event", "quest_i", "daily", "settings", "started", "tutorial", "week_paid", "skills", "sales", "workers",
-	"home_city", "streak", "_uid", "bought_talks"]
+	"home_city", "streak", "_uid", "bought_talks", "lessons"]
 
 ## Typical computers clients bring. tier follows the player level.
 const RIGS := [
@@ -119,6 +119,10 @@ var started := false
 var tutorial := 0
 var week_paid := 0
 var skills := {}
+## video lessons: {id: {"seen", "stars"}} (scripts/learn/lessons.gd)
+var lessons := {}
+## a lesson is running: time, experience, counters and saving stand still
+var sandbox := false
 var sales: Array = []      # buyers of your computers: {uid, pc, name, persona, offer, max, day, works, mem}
 var workers: Array = []    # {id, role, name, level, wage, busy}
 var home_city := "c1"
@@ -194,6 +198,7 @@ func _reset() -> void:
 	tutorial = 0
 	week_paid = 0
 	skills = {}
+	lessons = {}
 	sales = []
 	workers = []
 	home_city = "c1"
@@ -234,6 +239,8 @@ func _autosave() -> void:
 
 
 func save_game() -> void:
+	if sandbox:
+		return
 	var data := {"v": 2}
 	for k in SAVE_KEYS:
 		data[k] = get(k)
@@ -525,7 +532,7 @@ func install(pc: Dictionary, inst: Dictionary, flags := {}) -> bool:
 		"mb":
 			pc.flags.sys.xmp = false
 	# static electricity: without a wrist strap sensitive parts can get hurt
-	if not tools.has("strap") and level >= 2 and cat in ["mb", "cpu", "ram", "gpu"] and rng.randf() < 0.04:
+	if not sandbox and not tools.has("strap") and level >= 2 and cat in ["mb", "cpu", "ram", "gpu"] and rng.randf() < 0.04:
 		inst.c = maxi(5, int(inst.c) - rng.randi_range(8, 15))
 		notify.emit(tr("NOTE_ESD"), "warn")
 	pc.tested = false
@@ -2499,6 +2506,8 @@ func unread_total() -> int:
 # ---------------------------------------------------------------- time, levels, days
 
 func add_time(minutes: float) -> void:
+	if sandbox:
+		return
 	var before := minute
 	minute = mini(1439, minute + int(round(minutes)))
 	if minute != before:
@@ -2524,7 +2533,7 @@ func xp_next() -> int:
 
 
 func add_xp(n: int) -> void:
-	if n <= 0:
+	if n <= 0 or sandbox:
 		return
 	xp += n
 	xp_gained.emit(n)
@@ -2538,6 +2547,8 @@ func add_xp(n: int) -> void:
 
 
 func bump(stat: String, n := 1) -> void:
+	if sandbox:
+		return
 	stats[stat] = int(stats.get(stat, 0)) + n
 	quest_changed.emit()
 
@@ -2741,11 +2752,11 @@ func claim_daily(i: int) -> bool:
 
 ## Guide marks: during the first order, or when Settings > Hints is on.
 func guide() -> bool:
-	return hints or int(stats.get("delivered", 0)) == 0
+	return sandbox or hints or int(stats.get("delivered", 0)) == 0
 
 
 func has_skill(id: String) -> bool:
-	return skills.has(id)
+	return sandbox or skills.has(id)
 
 
 ## The player finished a video lesson.

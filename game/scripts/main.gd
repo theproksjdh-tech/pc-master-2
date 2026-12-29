@@ -771,7 +771,9 @@ func set_language(lang: String) -> void:
 # ---------------------------------------------------------------- game events
 
 func _connect_game() -> void:
-	Game.notify.connect(toast)
+	Game.notify.connect(func(t: String, tone := "info"):
+		if not Game.sandbox:
+			toast(t, tone))
 	for s in [Game.changed, Game.inventory_changed, Game.pcs_changed, Game.orders_changed, Game.market_changed, Game.place_changed,
 			Game.clock_changed]:
 		s.connect(_mark)
@@ -941,6 +943,15 @@ func repair(inst: Dictionary) -> void:
 
 
 func do_repair(inst: Dictionary, method: String) -> void:
+	# the first time a short video is offered; the two hardest jobs need the lesson
+	var les := Lessons.for_method(method)
+	if not les.is_empty() and (Lessons.must(les) or (int(Game.stats.get("delivered", 0)) > 0 and not Lessons.seen(str(les.id)) and Lessons.stars(str(les.id)) == 0 and not shell.seen.has("ls_" + method))):
+		var must := Lessons.must(les)
+		shell.seen["ls_" + method] = true
+		var opts := [[tr("LS_WATCH"), func(): open_panel("phone", {"app": "video", "video": les.id}), UI.GREEN]]
+		opts.append([tr("CANCEL"), func(): pass, UI.CARD2] if must else [tr("LS_MYSELF"), func(): do_repair(inst, method), UI.CARD2])
+		dialog(tr("LS_OFFER_T"), tr("LS_MUST_D" if must else "LS_OFFER_D").format({"t": Lessons.title(les)}), opts, true, "play")
+		return
 	var tool: String = Data.FIX_TOOL.get(method, "")
 	if tool != "" and not Game.tools.has(tool):
 		dialog(tr("SH_NEED_TOOL_T"), tr("SH_NEED_TOOL").format({"t": tr("TOOL_" + tool.to_upper())}),

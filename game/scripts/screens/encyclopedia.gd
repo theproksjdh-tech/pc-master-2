@@ -9,8 +9,8 @@ signal done(result)
 
 const Kit := preload("res://scripts/screens/screen_kit.gd")
 const DATA := "res://content/encyclopedia.json"
-const C1 := Color("f08c00")
-const C2 := Color("e8590c")
+const C1 := Color("39464b")
+const C2 := Color("262d31")
 
 var main
 var data_path := DATA
@@ -310,7 +310,7 @@ func _daily_card() -> Control:
 	var a: Dictionary = pool[(int(d.year) * 401 + int(d.month) * 37 + int(d.day)) % pool.size()]
 	var col := _cat_color(str(a.get("cat", "")))
 	var t := Kit.TapCard.new()
-	var sb := UI.shadow_box(col.lerp(Color.WHITE, 0.84), 28, 18, 4)
+	var sb := UI.shadow_box(col.lerp(UI.CARD, 0.84), 28, 18, 4)
 	sb.border_color = Color(col, 0.45)
 	sb.set_border_width_all(2)
 	t.add_theme_stylebox_override("panel", sb)
@@ -328,11 +328,11 @@ func _daily_card() -> Control:
 	v.alignment = BoxContainer.ALIGNMENT_CENTER
 	h.add_child(v)
 	var head := UI.hbox(6)
-	head.add_child(UI.icon("sparkles", col.darkened(0.25), 20))
-	head.add_child(UI.label(tr("HB_DAILY"), 17, col.darkened(0.35), false, UI.font_bold))
+	head.add_child(UI.icon("sparkles", col.lightened(0.35), 20))
+	head.add_child(UI.label(tr("HB_DAILY"), 17, col.lightened(0.35), false, UI.font_bold))
 	v.add_child(head)
 	v.add_child(UI.label(Kit.pick(a.get("title")), 23, UI.TEXT, true, UI.font_bold))
-	h.add_child(UI.icon("chevron-right", col.darkened(0.2), 36))
+	h.add_child(UI.icon("chevron-right", col.lightened(0.35), 36))
 	t.tapped.connect(open_article.bind(str(a.id)))
 	return t
 
@@ -437,6 +437,16 @@ func _art_view(aid: String) -> Control:
 	if not facts.is_empty():
 		v.add_child(_facts_card(facts))
 	v.add_child(_body_card(a))
+	for l in Lessons.LIST:
+		if main != null and str(l.book) == aid:
+			var les: Dictionary = l
+			var b := UI.button(Lessons.title(l), func():
+				var m: Node = main
+				_closed = true
+				done.emit(null)
+				m.open_panel("phone", {"app": "video", "video": les.id}), UI.CARD2, 80, 21, "play")
+			b.clip_text = true
+			v.add_child(b)
 	var rel := _related_block(a)
 	if rel:
 		v.add_child(rel)
@@ -478,16 +488,16 @@ func _hero(a: Dictionary, col: Color) -> Control:
 
 
 func _summary_card(a: Dictionary, col: Color) -> Control:
-	var c := UI.card(col.lerp(Color.WHITE, 0.86), 20, 26)
+	var c := UI.card(col.lerp(UI.CARD, 0.84), 20, 26)
 	var h := UI.hbox(14)
 	c.add_child(h)
-	var mark := UI.icon("sparkles", col.darkened(0.15), 36)
+	var mark := UI.icon("sparkles", col.lightened(0.35), 36)
 	mark.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	h.add_child(mark)
 	var v := UI.vbox(6)
 	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	h.add_child(v)
-	v.add_child(UI.label(tr("HB_SHORT"), 18, col.darkened(0.35), false, UI.font_bold))
+	v.add_child(UI.label(tr("HB_SHORT"), 18, col.lightened(0.35), false, UI.font_bold))
 	var l := UI.label(Kit.pick(a.get("summary")), 22, UI.TEXT, true, UI.font_bold)
 	l.add_theme_constant_override("line_spacing", 4)
 	v.add_child(l)

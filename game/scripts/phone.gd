@@ -3,8 +3,10 @@ extends BasePanel
 ## fee), the second-hand market with haggling, and the bank with the debt and the reviews.
 ## arg: {"app": "chats"|"shop"|"market"|"bank", "thread": client, "cat": part category}.
 
-const APPS := ["chats", "shop", "market", "bank"]
-const APP_TABS := [["SH_APP_CHATS", "message-circle"], ["SH_APP_SHOP", "shopping-cart"], ["SH_APP_MARKET", "tag"], ["SH_APP_BANK", "landmark"]]
+const APPS := ["chats", "video", "shop", "market", "bank"]
+const APP_TABS := [["SH_APP_CHATS", "message-circle"], ["SH_APP_VIDEO", "play"], ["SH_APP_SHOP", "shopping-cart"], ["SH_APP_MARKET", "tag"], ["SH_APP_BANK", "landmark"]]
+
+const VideoView := preload("res://scripts/phone/video_view.gd")
 
 var app := "chats"
 var shop_cat := ""
@@ -14,6 +16,8 @@ var brand := ""
 var ads := ""
 ## messenger folder: "" all, "orders", "buyers", "sellers"
 var folder := ""
+## video shelf: "" all, "build", "care", "fix", "solder"
+var shelf := ""
 
 
 func _ready() -> void:
@@ -26,6 +30,8 @@ func _ready() -> void:
 			open_chat({"client": str(arg.thread)})
 		elif arg.has("deal"):
 			open_chat({"deal": arg.deal})
+		elif arg.has("video"):
+			open_video(Lessons.find(str(arg.video)))
 
 
 func title() -> String:
@@ -61,6 +67,14 @@ func open_deal(l: Dictionary) -> void:
 	open_chat({"deal": l})
 
 
+func open_video(l: Dictionary) -> void:
+	if chat != null:
+		chat.queue_free()
+	chat = load("res://scripts/phone/video_view.gd").new()
+	chat.setup(self, l)
+	add_child(chat)
+
+
 func build() -> void:
 	if chat != null:
 		chat.refresh()
@@ -77,6 +91,8 @@ func build() -> void:
 		row.get_child(i).add_to_group("tut:app:" + str(APPS[i]))
 	top.add_child(row)
 	match app:
+		"video":
+			_build_videos()
 		"chats":
 			_build_chats()
 		"shop":
@@ -95,6 +111,85 @@ func _order_for(client: String) -> Dictionary:
 		if str(o.get("client", "")) == client and str(o.get("stage", "")) != "done":
 			return o
 	return {}
+
+
+## The video app: the Book, shelves and big previews; what comes next stands first.
+func _build_videos() -> void:
+	var bk := tap_card(func(): VideoView.open_book(main), UI.CARD, 14, 22)
+	bk.add_to_group("tut:book")
+	var bh := UI.hbox(16)
+	bk.add_child(bh)
+	bh.add_child(disc("book-open", UI.ACCENT, 76))
+	var bv := UI.vbox(2)
+	bv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	bv.alignment = BoxContainer.ALIGNMENT_CENTER
+	bh.add_child(bv)
+	bv.add_child(wrap_label(tr("LS_BOOK"), 24, UI.TEXT, true))
+	bv.add_child(wrap_label(tr("LS_BOOK_D"), 18, UI.MUTED))
+	bh.add_child(UI.icon("chevron-right", UI.MUTED, 32))
+	body.add_child(bk)
+	var sc := UI.hscroll()
+	sc.custom_minimum_size.y = 72
+	var h := UI.hbox(10)
+	sc.add_child(h)
+	for g in [["", "LS_ALL"], ["build", "LS_G_BUILD"], ["care", "LS_G_CARE"], ["fix", "LS_G_FIX"], ["solder", "LS_G_SOLDER"]]:
+		var id := str(g[0])
+		h.add_child(UI.button(tr(str(g[1])), func():
+			shelf = id
+			mark_dirty(), UI.ACCENT if shelf == id else UI.CARD, 64, 21))
+	body.add_child(sc)
+	var list: Array = Lessons.LIST.filter(func(l): return shelf == "" or l.g == shelf)
+	# new and open ones first, then the learned, then those for later levels
+	var rank := func(l): return 2 if not Lessons.open(l) else (1 if Lessons.stars(str(l.id)) > 0 else 0)
+	for r in 3:
+		for l in list:
+			if rank.call(l) == r:
+				body.add_child(_video_card(l))
+
+
+func _video_card(l: Dictionary) -> Control:
+	var t := tap_card(func(): open_video(l), Color(0, 0, 0, 0), 0, 0)
+	t.add_to_group("tut:video:" + str(l.id))
+	var v := UI.vbox(10)
+	t.add_child(v)
+	var box := PanelContainer.new()
+	box.add_theme_stylebox_override("panel", UI.box(UI.CARD, 24, 0))
+	box.clip_children = CanvasItem.CLIP_CHILDREN_AND_DRAW
+	box.custom_minimum_size.y = 330
+	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	v.add_child(box)
+	var th := VideoView.Thumb.new()
+	th.lesson = l
+	box.add_child(th)
+	var over := Control.new()
+	over.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	box.add_child(over)
+	var n := int(l.len)
+	var tm := UI.badge("%d:%02d" % [n / 60, n % 60], Color.WHITE, 18)
+	tm.add_theme_stylebox_override("panel", UI.box(Color(0, 0, 0, 0.78), 8, 6))
+	over.add_child(tm)
+	over.resized.connect(func(): tm.position = over.size - tm.get_combined_minimum_size() - Vector2(14, 16))
+	var st := Lessons.stars(str(l.id))
+	if st > 0 or not Lessons.open(l):
+		var b: PanelContainer = UI.badge(tr("LS_LEARNED") if st > 0 else tr("LS_LEVEL").format({"n": Lessons.level(l)}), Color.WHITE, 18, "check" if st > 0 else "lock")
+		b.add_theme_stylebox_override("panel", UI.box(Color("2f8f46") if st > 0 else Color(0, 0, 0, 0.72), 10, 8))
+		b.position = Vector2(12, 12)
+		over.add_child(b)
+	if Lessons.seen(str(l.id)):
+		over.draw.connect(func(): over.draw_rect(Rect2(0, over.size.y - 6, over.size.x, 6), Color("ff4d4d")))
+	var h := UI.hbox(14)
+	v.add_child(h)
+	var a := Tg.avatar(str(l.host), 66)
+	a.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	h.add_child(a)
+	var tv := UI.vbox(2)
+	tv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	h.add_child(tv)
+	tv.add_child(wrap_label(Lessons.title(l), 23, UI.TEXT, true))
+	tv.add_child(wrap_label("%s  ·  %s" % [who(str(l.host)), VideoView.views(l)], 18, UI.MUTED))
+	if st > 0:
+		tv.add_child(Kit.stars(st, 24, 3, Color(1, 1, 1, 0.15)))
+	return t
 
 
 ## Chat list: search, folders, and a row per person with the last message.

@@ -2,7 +2,7 @@
 # Columns: ru, en, uk, es, pt_BR, de, fr, tr, pl, zh_CN, ja, ko
 S = {
 # ---------------------------------------------------------------- handbook
-"HB_TITLE": ["Справочник", "Handbook", "Довідник", "Manual", "Manual", "Handbuch", "Manuel", "Rehber", "Poradnik", "维修手册", "ハンドブック", "백과사전"],
+"HB_TITLE": ["Книга мастера", "The master's book", "Книга майстра", "El libro del maestro", "O livro do mestre", "Das Meisterbuch", "Le livre du maître", "Ustanın kitabı", "Księga mistrza", "师傅手册", "職人の本", "장인의 책"],
 "HB_PROGRESS": ["Прочитано {a} из {b}", "Read {a} of {b}", "Прочитано {a} з {b}", "Leídos {a} de {b}", "Lidos {a} de {b}", "{a} von {b} gelesen", "{a} sur {b} lus", "{b} yazıdan {a} okundu", "Przeczytane: {a} z {b}", "已读 {a}/{b}", "既読 {a}/{b}", "{b}개 중 {a}개 읽음"],
 "HB_ARTICLE_N": ["Статья {a} из {b}", "Article {a} of {b}", "Стаття {a} з {b}", "Artículo {a} de {b}", "Artigo {a} de {b}", "Artikel {a} von {b}", "Article {a} sur {b}", "Yazı {a}/{b}", "Artykuł {a} z {b}", "第 {a}/{b} 篇", "記事 {a}/{b}", "글 {a}/{b}"],
 "HB_SEARCH": ["Поиск: кулер, BIOS, диск…", "Search: cooler, BIOS, drive…", "Пошук: кулер, BIOS, диск…", "Buscar: cooler, BIOS, disco…", "Buscar: cooler, BIOS, disco…", "Suche: Kühler, BIOS, Platte…", "Chercher : ventirad, BIOS…", "Ara: soğutucu, BIOS, disk…", "Szukaj: cooler, BIOS, dysk…", "搜索：散热器、BIOS、硬盘…", "検索：クーラー、BIOS、HDD…", "검색: 쿨러, BIOS, 디스크…"],
