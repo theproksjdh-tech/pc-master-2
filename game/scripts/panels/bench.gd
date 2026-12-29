@@ -373,8 +373,8 @@ func _order_card(pc: Dictionary, order: Dictionary) -> void:
 
 func _hand_over(pc: Dictionary, order: Dictionary) -> void:
 	if order.is_empty():
-		if Game.post_check(Phys.contact_view(pc)).get("ok", false):
-			_ask_sell_pc(pc)
+		if (pc.parts as Dictionary).size() >= 3:
+			sell_pc_sheet(pc)
 		else:
 			main.toast(tr("SH_SELL_PC_NEEDS"), "warn")
 		return
@@ -416,16 +416,6 @@ func _todo_list(issues: Array) -> void:
 	for k in issues:
 		lines.append("• " + tr(str(k)))
 	main.dialog(tr("SH_TODO_T"), "\n".join(lines), [[tr("OK"), func(): pass, UI.GREEN]], true, "clipboard-list")
-
-
-func _ask_sell_pc(pc: Dictionary) -> void:
-	var price: int = Game.pc_value(pc)
-	main.dialog(tr("SH_SELL_PC_Q"), "%s\n%s" % [tr(str(pc.get("name", "PC"))), UI.money(price)],
-		[[tr("SH_SELL_YES"), func():
-			Game.sell_pc(pc)
-			Sfx.play("coin")
-			main.refresh_world()
-			mark_dirty(), UI.GREEN], [tr("CANCEL"), func(): pass, UI.CARD2]], true, "hand-coins")
 
 
 # ---------------------------------------------------------------- parts

@@ -15,7 +15,36 @@ func _place() -> String:
 	return str(arg.get("place", "")) if arg is Dictionary else ""
 
 
+const ChatView := preload("res://scripts/phone/chat_view.gd")
+## the seller we are talking to face to face
+var deal: Dictionary = {}
+var chat: Control
+
+
+func open_deal(l: Dictionary) -> void:
+	deal = l
+	mark_dirty()
+
+
+func _talk() -> bool:
+	if chat != null and not is_same(chat.deal, deal):
+		chat.queue_free()
+		chat = null
+	if deal.is_empty():
+		return false
+	scroller.visible = false
+	if chat == null:
+		chat = ChatView.new()
+		chat.setup(self, {"deal": deal, "live": true})
+		scroller.get_parent().add_child(chat)
+	else:
+		chat.refresh()
+	return true
+
+
 func title() -> String:
+	if not deal.is_empty():
+		return tr(str(deal.get("seller", "")))
 	var p := _place()
 	return "PLACE_" + p.to_upper() if p != "" else "SH_MAP"
 
@@ -33,6 +62,10 @@ func watch() -> Array:
 
 func handle_back() -> bool:
 	if super():
+		return true
+	if not deal.is_empty():
+		deal = {}
+		mark_dirty()
 		return true
 	if city != null and city.visible and city.handle_back():
 		return true
@@ -100,7 +133,8 @@ func build() -> void:
 	view.visible = _place() == "" and not as_list
 	scroller.visible = not view.visible
 	if _place() != "":
-		_build_place(_place())
+		if not _talk():
+			_build_place(_place())
 		return
 	_build_top()
 	if not as_list:

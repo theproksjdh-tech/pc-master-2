@@ -1,0 +1,25 @@
+# Chat, whole computers for sale, own adverts.
+# Columns: ru, en, uk, es, pt_BR, de, fr, tr, pl, zh_CN, ja, ko
+S = {
+"PH_WRITE": ["Напиши сообщение", "Write a message", "Напиши повідомлення", "Escribe un mensaje", "Escreva uma mensagem", "Nachricht schreiben", "Écris un message", "Mesaj yaz", "Napisz wiadomość", "输入消息", "メッセージを入力", "메시지 입력"],
+"PH_WRITE_SELLER": ["Написать", "Message", "Написати", "Escribir", "Escrever", "Schreiben", "Écrire", "Yaz", "Napisz", "联系", "連絡する", "연락하기"],
+"PH_COME_UP": ["Подойти", "Come closer", "Підійти", "Acercarse", "Chegar perto", "Hingehen", "S'approcher", "Yaklaş", "Podejdź", "走近", "近づく", "다가가기"],
+"PH_LOOK": ["Осмотреть", "Look", "Оглянути", "Mirar", "Olhar", "Ansehen", "Regarder", "İncele", "Obejrzyj", "查看", "見る", "살펴보기"],
+"PH_POWER": ["Включить", "Power on", "Увімкнути", "Encender", "Ligar", "Anschalten", "Allumer", "Aç", "Włącz", "开机", "電源", "켜 보기"],
+"PH_OPEN": ["Крышка", "Side panel", "Кришка", "Tapa", "Tampa", "Seitenteil", "Panneau", "Kapak", "Panel", "侧板", "側板", "측면판"],
+"PH_TAKE": ["Взять за {p}", "Take it for {p}", "Взяти за {p}", "Llevar por {p}", "Levar por {p}", "Für {p} nehmen", "Prendre à {p}", "{p} ile al", "Weź za {p}", "{p} 买下", "{p}で買う", "{p}에 구매"],
+"PH_SELL_NOW": ["Продать за {p}", "Sell for {p}", "Продати за {p}", "Vender por {p}", "Vender por {p}", "Für {p} verkaufen", "Vendre à {p}", "{p} ile sat", "Sprzedaj za {p}", "{p} 卖出", "{p}で売る", "{p}에 판매"],
+"PH_PC": ["Компьютер целиком", "Whole PC", "Комп'ютер цілком", "PC completo", "PC completo", "Kompletter PC", "PC complet", "Komple PC", "Cały komputer", "整机", "PC一式", "PC 본체"],
+"PH_WHOLE": ["Компьютеры", "Computers", "Комп'ютери", "Ordenadores", "Computadores", "Computer", "Ordinateurs", "Bilgisayarlar", "Komputery", "整机", "PC", "컴퓨터"],
+"PH_PARTS": ["Детали", "Parts", "Деталі", "Piezas", "Peças", "Teile", "Pièces", "Parçalar", "Części", "配件", "パーツ", "부품"],
+"PH_BOUGHT": ["Теперь это твоё", "It's yours now", "Тепер це твоє", "Ahora es tuyo", "Agora é seu", "Jetzt gehört es dir", "C'est à toi", "Artık senin", "Teraz jest twoje", "归你了", "あなたのものです", "이제 네 것이야"],
+"PH_PCS": ["Твои компьютеры", "Your computers", "Твої комп'ютери", "Tus ordenadores", "Seus computadores", "Deine Computer", "Tes ordinateurs", "Bilgisayarların", "Twoje komputery", "你的电脑", "自分のPC", "내 컴퓨터"],
+"PH_AD": ["Выставить объявление", "Post the ad", "Виставити оголошення", "Publicar anuncio", "Publicar anúncio", "Anzeige aufgeben", "Publier l'annonce", "İlan ver", "Wystaw ogłoszenie", "发布广告", "出品する", "판매 글 올리기"],
+"PH_AD_ON": ["В объявлениях за {p}", "Listed for {p}", "В оголошеннях за {p}", "Anunciado por {p}", "Anunciado por {p}", "Inseriert für {p}", "En vente à {p}", "{p} ile ilanda", "Wystawiony za {p}", "挂牌 {p}", "{p}で出品中", "{p}에 판매 중"],
+"PH_AD_OFF": ["Снять объявление", "Remove the ad", "Зняти оголошення", "Quitar anuncio", "Remover anúncio", "Anzeige löschen", "Retirer l'annonce", "İlanı kaldır", "Usuń ogłoszenie", "撤下广告", "出品を取り消す", "판매 글 내리기"],
+"PH_RESELLER": ["Отдать перекупу за {p}", "Give to a reseller for {p}", "Віддати перекупу за {p}", "A un revendedor por {p}", "Para um revendedor por {p}", "Für {p} an Händler", "À un revendeur pour {p}", "Al-satçıya {p}", "Do handlarza za {p}", "{p} 卖给二道贩子", "転売屋に{p}で売る", "되팔이에게 {p}"],
+"PH_PRICE": ["Твоя цена", "Your price", "Твоя ціна", "Tu precio", "Seu preço", "Dein Preis", "Ton prix", "Fiyatın", "Twoja cena", "你的价格", "あなたの価格", "내 가격"],
+"PH_WAIT_BUYERS": ["Покупатели напишут тебе в чаты", "Buyers will message you", "Покупці напишуть тобі в чати", "Los compradores te escribirán", "Os compradores vão escrever", "Käufer schreiben dir", "Les acheteurs t'écriront", "Alıcılar sana yazacak", "Kupujący napiszą do ciebie", "买家会给你发消息", "買い手から連絡が来ます", "구매자가 연락할 거야"],
+"PH_BUYERS": ["Покупателей пишет: {n}", "Buyers writing: {n}", "Покупців пише: {n}", "Compradores: {n}", "Compradores: {n}", "Interessenten: {n}", "Acheteurs : {n}", "Alıcı sayısı: {n}", "Kupujących: {n}", "买家：{n}", "買い手：{n}人", "구매자: {n}명"],
+"PH_ON_TABLE": ["На столе", "On the bench", "На столі", "En la mesa", "Na bancada", "Auf dem Tisch", "Sur l'établi", "Tezgâhta", "Na stole", "在台上", "作業台の上", "작업대 위"],
+}

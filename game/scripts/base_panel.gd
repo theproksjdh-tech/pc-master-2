@@ -403,6 +403,185 @@ static func who(client: String) -> String:
 
 
 ## The name of a fault the player has found: what it looks like under the microscope.
+const FACES := {"NM_GALYA": "galya", "NM_OLEG": "oleg", "NM_TIMUR": "timur", "NM_MARINA": "marina", "NM_ANNA": "anna",
+	"NM_SASHA": "sasha", "NM_IGOR": "igor", "NM_LIZA": "liza", "NM_BORIS": "boris", "NM_KARINA": "karina",
+	"NM_PASHA": "pasha", "NM_VERA": "vera", "NM_DENIS": "denis", "NM_RUSLAN": "ruslan", "NM_KATYA": "katya",
+	"NM_STEPAN": "stepan", "NM_MAX": "max", "NM_ELENA": "elena", "NM_B1": "artem", "NM_B2": "zhanna",
+	"NM_B3": "danya", "NM_B4": "olga", "NM_B5": "maxim", "NM_B6": "semyon", "SELLER_1": "misha",
+	"SELLER_2": "heap", "SELLER_3": "kirill", "SELLER_4": "petrovich", "SELLER_5": "vova", "SELLER_6": "warehouse",
+	"WK_VITYA": "vitya", "WK_ARSEN": "arsen", "WK_SONYA": "sonya", "WK_GLEB": "gleb", "WK_NIKA": "nika"}
+
+
+## Portrait in a coloured circle; a letter when there is no picture.
+static func face(client: String, sz := 72) -> Control:
+	var path := "res://art/people/%s.png" % str(FACES.get(client, ""))
+	if not FACES.has(client) or not ResourceLoader.exists(path):
+		return UI.avatar(who(client), name_color(client), sz)
+	var c := Control.new()
+	c.custom_minimum_size = Vector2(sz, sz)
+	c.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var tex: Texture2D = load(path)
+	var bg := name_color(client).lerp(UI.PLATE, 0.45)
+	var n := 40
+	var pts := PackedVector2Array()
+	var uvs := PackedVector2Array()
+	for i in n:
+		var d := Vector2.from_angle(TAU * i / n)
+		pts.append(Vector2(sz, sz) * 0.5 + d * sz * 0.5)
+		# the head fills the circle
+		uvs.append(Vector2(0.5, 0.42) + d * 0.41)
+	c.draw.connect(func():
+		c.draw_circle(Vector2(sz, sz) * 0.5, sz * 0.5, bg)
+		c.draw_polygon(pts, PackedColorArray([Color.WHITE]), uvs, tex))
+	return c
+
+
+## A computer: its case and, in front of it, up to two parts that can be seen (all when `seen` is empty).
+static func pc_picture(pc: Dictionary, sz := 120, seen: Array = []) -> Control:
+	var box := PanelContainer.new()
+	box.add_theme_stylebox_override("panel", UI.box(UI.PLATE, 18, 6))
+	box.custom_minimum_size = Vector2(sz, sz)
+	box.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var area := Control.new()
+	area.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	box.add_child(area)
+	var parts: Dictionary = pc.get("parts", {})
+	var list: Array = []
+	for cat in ["case", "gpu", "cool", "cpu"]:
+		if parts.has(cat) and (seen.is_empty() or cat in seen) and list.size() < 3:
+			list.append(PartModels.thumb(str(parts[cat].id)))
+	if list.is_empty() or str(list[0]) == "":
+		var ic := UI.icon("pc-case", UI.MUTED, int(sz * 0.6))
+		ic.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		area.add_child(ic)
+	var i := 0
+	for path in list:
+		if str(path) == "":
+			i += 1
+			continue
+		var t := TextureRect.new()
+		t.texture = load(str(path))
+		t.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		t.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		t.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var a: Array = [[0.0, 0.0, 1.0, 1.0], [0.42, 0.5, 1.0, 1.0], [0.0, 0.56, 0.42, 1.0]][i]
+		if i == 0 and list.size() > 1:
+			a = [0.0, 0.0, 0.86, 0.86]
+		t.anchor_left = a[0]
+		t.anchor_top = a[1]
+		t.anchor_right = a[2]
+		t.anchor_bottom = a[3]
+		area.add_child(t)
+		i += 1
+	return box
+
+
+static func deal_title(l: Dictionary) -> String:
+	if not l.has("pc"):
+		return Data.short_name(str(l.id))
+	var names: Array = []
+	for cat in ["gpu", "cpu", "cool"]:
+		if cat in l.get("visible", []) and l.pc.parts.has(cat):
+			names.append(Data.short_name(str(l.pc.parts[cat].id)))
+	return String(TranslationServer.translate("PH_PC")) + ("" if names.is_empty() else ": " + ", ".join(names))
+
+
+## Overridden by the panels that can show a conversation themselves (phone, place page).
+func open_deal(l: Dictionary) -> void:
+	main.open_panel("phone", {"app": "market", "deal": l})
+
+
+## A whole computer for sale: the seller's words, never the truth.
+func pc_card(l: Dictionary, online: bool) -> Control:
+	var t := tap_card(func(): open_deal(l), UI.CARD, 12, 24)
+	t.add_to_group("tut:pc_lot")
+	var v := UI.vbox(10)
+	t.add_child(v)
+	var h := UI.hbox(14)
+	v.add_child(h)
+	h.add_child(pc_picture(l.pc, 156, l.get("visible", [])))
+	var tv := UI.vbox(4)
+	tv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	tv.alignment = BoxContainer.ALIGNMENT_CENTER
+	h.add_child(tv)
+	tv.add_child(Kit.clamp_lines(wrap_label(deal_title(l), 22, UI.TEXT, true), 3))
+	tv.add_child(Kit.clamp_lines(wrap_label("«%s»" % tr(str(l.get("note", ""))), 18, UI.MUTED), 3))
+	tv.add_child(UI.label(UI.money(int(l.price)), 28, UI.MONEY, false, UI.font_bold))
+	var sh := UI.hbox(10)
+	v.add_child(sh)
+	sh.add_child(face(str(l.get("seller", "")), 48))
+	var n := UI.label(tr(str(l.get("seller", ""))), 18, UI.MUTED)
+	n.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	n.clip_text = true
+	n.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	n.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	sh.add_child(n)
+	sh.add_child(UI.button(tr("PH_WRITE_SELLER" if online else "PH_COME_UP"), func(): open_deal(l), UI.CARD2, 72, 20, "message-circle" if online else "eye"))
+	return t
+
+
+## Put your own computer up for sale with your own price, or give it to a reseller at once.
+func sell_pc_sheet(pc: Dictionary) -> void:
+	var v := new_sheet()
+	var worth: int = maxi(5, Game.pc_value(pc))
+	var h := UI.hbox(14)
+	v.add_child(h)
+	h.add_child(pc_picture(pc, 150))
+	var tv := UI.vbox(4)
+	tv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	tv.alignment = BoxContainer.ALIGNMENT_CENTER
+	h.add_child(tv)
+	tv.add_child(Kit.section(tr(str(pc.get("name", "PC"))), 28))
+	var specs: Array = []
+	for cat in ["cpu", "gpu", "ram"]:
+		if pc.parts.has(cat):
+			specs.append(Data.short_name(str(pc.parts[cat].id)))
+	tv.add_child(wrap_label(" · ".join(specs), 19, UI.MUTED))
+	if pc.has("ask"):
+		v.add_child(state_line({"text": tr("PH_AD_ON").format({"p": UI.money(int(pc.ask))}), "color": UI.GREEN, "icon": "tag"}, 21))
+		var n: int = Game.buyers_for(pc).size()
+		v.add_child(wrap_label(tr("PH_BUYERS").format({"n": n}) if n > 0 else tr("PH_WAIT_BUYERS"), 19, UI.MUTED))
+		if n > 0:
+			v.add_child(UI.button(tr("SH_APP_CHATS"), func(): main.open_panel("phone", {"app": "chats"}), UI.GREEN, 92, 25, "message-circle"))
+		v.add_child(UI.button(tr("PH_AD_OFF"), func():
+			Game.unlist_pc(pc)
+			Kit.close_sheet(sheet)
+			mark_dirty(), UI.CARD2, 84, 22, "x"))
+	else:
+		v.add_child(UI.label(tr("PH_PRICE"), 19, UI.MUTED))
+		var ask := [int(round(worth * 1.25 / 5.0)) * 5]
+		var big := UI.title(UI.money(ask[0]), 46, UI.MONEY)
+		big.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		v.add_child(big)
+		var s := HSlider.new()
+		s.min_value = worth * 0.5
+		s.max_value = worth * 2.2
+		s.step = 5 if worth < 1000 else 10
+		s.value = ask[0]
+		s.custom_minimum_size.y = 56
+		s.value_changed.connect(func(x: float):
+			ask[0] = maxi(1, int(x))
+			big.text = UI.money(ask[0]))
+		v.add_child(s)
+		var b := UI.button(tr("PH_AD"), func():
+			if Game.list_pc(pc, ask[0]):
+				Sfx.play("win")
+				main.toast(tr("PH_WAIT_BUYERS"), "good")
+			Kit.close_sheet(sheet)
+			mark_dirty(), UI.GREEN, 96, 26, "tag")
+		b.add_to_group("tut:list_pc")
+		v.add_child(b)
+		v.add_child(UI.button(tr("PH_RESELLER").format({"p": UI.money(worth)}), func():
+			Game.sell_pc(pc)
+			Sfx.play("coin")
+			main.refresh_world()
+			Kit.close_sheet(sheet)
+			mark_dirty(), UI.CARD2, 88, 22, "hand-coins"))
+	v.add_child(UI.button(tr("CLOSE"), func(): Kit.close_sheet(sheet), UI.CARD, 80, 22))
+
+
 static func fault_name(f: String) -> String:
 	var sign: String = Data.FAULT_SIGN.get(f, "")
 	if sign != "":
@@ -788,6 +967,8 @@ func _fit_on_bench(id: String) -> String:
 
 ## One second-hand offer: picture, condition, seller, a known fault if any, buy and haggle.
 func listing_card(l: Dictionary, online: bool) -> Control:
+	if l.has("pc"):
+		return pc_card(l, online)
 	var card := UI.card(UI.CARD, 12, 22)
 	var v := UI.vbox(10)
 	card.add_child(v)
@@ -813,9 +994,9 @@ func listing_card(l: Dictionary, online: bool) -> Control:
 	var buy := UI.button(tr("SH_BUY_FOR").format({"p": UI.money(int(l.price))}), func(): _buy_used(l), UI.GREEN, 84, 23)
 	buy.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	bh.add_child(buy)
-	var hg := UI.button(tr("SH_HAGGLE"), func(): _haggle(l), UI.CARD2, 84, 22, "handshake")
+	var hg := UI.button(tr("SH_HAGGLE"), func(): open_deal(l), UI.CARD2, 84, 22, "message-circle")
 	hg.custom_minimum_size.x = 200
-	hg.disabled = int(l.get("patience", 0)) <= 0
+	hg.add_to_group("tut:haggle")
 	bh.add_child(hg)
 	if not online and not l.get("checked", false):
 		v.add_child(UI.button(tr("SH_CHECK_LISTING"), func():
@@ -831,31 +1012,3 @@ func _buy_used(l: Dictionary) -> void:
 		mark_dirty()
 	else:
 		Sfx.play("bad")
-
-
-func _haggle(l: Dictionary) -> void:
-	var price := int(l.price)
-	var buttons: Array = []
-	for k in [0.9, 0.8, 0.7]:
-		var offer := int(floor(price * float(k)))
-		buttons.append([tr("SH_OFFER").format({"p": UI.money(offer)}), func(): _offer(l, offer), UI.CARD2])
-	buttons.append([tr("CANCEL"), func(): pass, UI.CARD])
-	main.dialog(tr("SH_HAGGLE_T"), tr("SH_HAGGLE_D").format({"p": UI.money(price)}), buttons, true, "handshake")
-
-
-func _offer(l: Dictionary, offer: int) -> void:
-	var r: Dictionary = Game.haggle(l, offer)
-	var price := UI.money(int(r.get("price", 0)))
-	match str(r.get("result", "")):
-		"accept":
-			main.toast(tr("SH_HAGGLE_OK").format({"p": price}), "good")
-			Sfx.play("coin")
-		"counter":
-			main.toast(tr("SH_HAGGLE_COUNTER").format({"p": price}), "info")
-			Sfx.play("pop")
-		"gone":
-			main.toast(tr("SH_GONE"), "warn")
-		_:
-			main.toast(tr("SH_HAGGLE_NO"), "warn")
-			Sfx.play("bad")
-	mark_dirty()

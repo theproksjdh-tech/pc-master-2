@@ -23,10 +23,19 @@ func run(main: Control) -> void:
 	await m.wait(0.8)
 	check(not m.title_visible() and not m.overlay_busy(), "home after the story")
 	await m.shot("home_start")
-	await repair_order()
-	await clean_order()
-	await own_build()
-	await other_screens()
+	# --only=orders or --only=screens plays one half (they run side by side)
+	var half := ""
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--only="):
+			half = a.substr(7)
+	if half != "screens":
+		await repair_order()
+		await clean_order()
+	else:
+		m.call("_skip_tutorial") if m.has_method("_skip_tutorial") else null
+	if half != "orders":
+		await own_build()
+		await other_screens()
 	for f in fails:
 		print("FAIL: ", f)
 	print("SHELL TEST: ", "PASS" if fails.is_empty() else "%d FAILURES" % fails.size(), "  (money %d, level %d, day %d)" % [Game.money, Game.level, Game.day])
@@ -264,6 +273,11 @@ func finish_job() -> void:
 		# gestures on the 3D model: finish like a flawless player
 		o.get_child(0).call("test_complete")
 		await m.wait(1.8)
+	elif "steps" in o and "stars" in o:
+		# service and solder close-ups have their own test (repair_test)
+		o.set("stars", 3)
+		o.emit_signal("done", true)
+		await m.wait(0.6)
 	elif o.has_method("_finish"):
 		o.call("_finish")
 		await m.wait(1.6)

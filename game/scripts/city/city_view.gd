@@ -365,7 +365,7 @@ func _place_card(v: VBoxContainer, id: String) -> void:
 
 func _client_card(v: VBoxContainer, o: Dictionary) -> void:
 	var who := BasePanel.who(str(o.client))
-	_head(v, UI.avatar(who, BasePanel.client_color(o), 76), who, tr("CT_CLIENT"))
+	_head(v, BasePanel.face(str(o.client), 76), who, tr("CT_CLIENT"))
 	v.add_child(UI.primary(tr("CT_CHAT"), func(): chat_pressed.emit(str(o.client)), 88, "message-circle"))
 
 

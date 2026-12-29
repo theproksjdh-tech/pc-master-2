@@ -11,6 +11,13 @@ var thread := ""
 var shop_cat := ""
 ## filter chip of a shop category: "" all, "used" second-hand, else a brand
 var brand := ""
+## market filter: "" all, "pc" whole computers, "part" parts
+var ads := ""
+## the listing we are talking about, and the open conversation
+var deal: Dictionary = {}
+var chat: Control
+
+const ChatView := preload("res://scripts/phone/chat_view.gd")
 
 
 func _ready() -> void:
@@ -18,10 +25,13 @@ func _ready() -> void:
 		app = str(arg.get("app", "chats"))
 		thread = str(arg.get("thread", ""))
 		shop_cat = str(arg.get("cat", ""))
+		deal = arg.get("deal", {})
 	super()
 
 
 func title() -> String:
+	if not deal.is_empty():
+		return tr(str(deal.get("seller", "")))
 	if thread != "":
 		return who(thread)
 	if app == "shop":
@@ -30,6 +40,8 @@ func title() -> String:
 
 
 func subtitle() -> String:
+	if not deal.is_empty():
+		return tr("SH_APP_MARKET")
 	if thread != "":
 		var key := str((Data.CLIENTS.get(thread, {}) as Dictionary).get("who", ""))
 		return tr(key) if key != "" else tr("SH_APP_CHATS")
@@ -45,8 +57,9 @@ func watch() -> Array:
 func handle_back() -> bool:
 	if super():
 		return true
-	if thread != "":
+	if thread != "" or not deal.is_empty():
 		thread = ""
+		deal = {}
 		scroller.scroll_vertical = 0
 		mark_dirty()
 		return true
@@ -56,9 +69,31 @@ func handle_back() -> bool:
 	return false
 
 
+func open_deal(l: Dictionary) -> void:
+	deal = l
+	mark_dirty()
+
+
+## The conversation stays the same node while it is open, so the text field keeps its focus.
+func _talk() -> bool:
+	var want := thread != "" or not deal.is_empty()
+	if chat != null and (not want or chat.client != thread or not is_same(chat.deal, deal)):
+		chat.queue_free()
+		chat = null
+	scroller.visible = not want
+	if not want:
+		return false
+	if chat == null:
+		chat = ChatView.new()
+		chat.setup(self, {"client": thread, "deal": deal})
+		scroller.get_parent().add_child(chat)
+	else:
+		chat.refresh()
+	return true
+
+
 func build() -> void:
-	if thread != "":
-		_build_thread()
+	if _talk():
 		return
 	if app == "shop" and shop_cat != "":
 		_build_category()
@@ -97,7 +132,10 @@ func _build_chats() -> void:
 		var ma: Dictionary = (Game.threads[a] as Array)[-1]
 		var mb: Dictionary = (Game.threads[b] as Array)[-1]
 		return int(ma.get("day", 0)) * 1440 + int(ma.get("minute", 0)) > int(mb.get("day", 0)) * 1440 + int(mb.get("minute", 0)))
-	if names.is_empty():
+	var deals: Array = Game.used.filter(func(l): return _wrote(l))
+	for l in deals:
+		body.add_child(_deal_row(l))
+	if names.is_empty() and deals.is_empty():
 		empty_note("SH_NO_CHATS", "message-circle", "SH_NO_CHATS_D")
 		body.add_child(UI.button(tr("SH_WAIT_HOUR"), func():
 			Game.add_time(60)
@@ -112,7 +150,7 @@ func _build_chats() -> void:
 		t.add_to_group("tut:chat:" + id)
 		var h := UI.hbox(14)
 		t.add_child(h)
-		h.add_child(UI.avatar(shown, name_color(id), 76))
+		h.add_child(face(id, 76))
 		var v := UI.vbox(2)
 		v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		v.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -135,55 +173,29 @@ func _build_chats() -> void:
 		body.add_child(t)
 
 
+func _wrote(l: Dictionary) -> bool:
+	return ((l.get("mem", {}) as Dictionary).get("chat", []) as Array).any(func(m): return str(m.from) == "me")
+
+
+func _deal_row(l: Dictionary) -> Control:
+	var t := tap_card(func(): open_deal(l), UI.CARD, 12, 22)
+	var h := UI.hbox(14)
+	t.add_child(h)
+	h.add_child(face(str(l.get("seller", "")), 76))
+	var v := UI.vbox(2)
+	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	v.alignment = BoxContainer.ALIGNMENT_CENTER
+	h.add_child(v)
+	v.add_child(UI.label(tr(str(l.get("seller", ""))), 23, UI.TEXT, false, UI.font_bold))
+	v.add_child(Kit.clamp_lines(wrap_label(deal_title(l), 18, UI.MUTED), 1))
+	h.add_child(Kit.pill(UI.money(int(l.price)), "tag", UI.CARD2, UI.MONEY, 20))
+	return t
+
+
 func _open_thread(client: String) -> void:
 	thread = client
 	scroller.scroll_vertical = 0
 	mark_dirty()
-
-
-func _build_thread() -> void:
-	main.mark_read(thread)
-	var o := _order_for(thread)
-	var color := name_color(thread)
-	for m in Game.threads.get(thread, []):
-		body.add_child(_bubble(m, color))
-	if not o.is_empty():
-		body.add_child(_order_card(o))
-	_scroll_end.call_deferred()
-
-
-func _scroll_end() -> void:
-	await get_tree().process_frame
-	if is_instance_valid(scroller):
-		scroller.scroll_vertical = int(scroller.get_v_scroll_bar().max_value)
-
-
-func _bubble(m: Dictionary, color: Color) -> Control:
-	var mine: bool = str(m.get("from", "")) == "me"
-	var text := msg_text(m)
-	var row := UI.hbox(10)
-	var p := PanelContainer.new()
-	var sb := UI.box(UI.ACCENT_B if mine else UI.CARD, 22, 14)
-	if mine:
-		sb.corner_radius_bottom_right = 6
-	else:
-		sb.corner_radius_bottom_left = 6
-	p.add_theme_stylebox_override("panel", sb)
-	var l := UI.label(text, 20, UI.TEXT, false)
-	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	var w := UI.font_body.get_multiline_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, 470, 20).x
-	l.custom_minimum_size.x = minf(470.0, w + 6.0)
-	p.add_child(l)
-	if mine:
-		row.add_child(UI.spacer())
-		row.add_child(p)
-	else:
-		var av := UI.avatar(who(thread), color, 52)
-		av.size_flags_vertical = Control.SIZE_SHRINK_END
-		row.add_child(av)
-		row.add_child(p)
-		row.add_child(UI.spacer())
-	return row
 
 
 func _order_card(o: Dictionary) -> Control:
@@ -214,8 +226,6 @@ func _order_card(o: Dictionary) -> Control:
 	v.add_child(row)
 	var stage := str(o.get("stage", ""))
 	if stage == "offer":
-		if not o.get("haggled", false):
-			v.add_child(UI.button(tr("SH_ASK_MORE"), func(): _ask_more(o), UI.CARD2, 80, 22, "handshake"))
 		var bh := UI.hbox(10)
 		v.add_child(bh)
 		var no := UI.button(tr("SH_DECLINE"), func(): _decline(o), UI.CARD2, 92, 24, "x")
@@ -253,19 +263,6 @@ func _accept(o: Dictionary) -> void:
 	Sfx.play("win")
 	Sfx.vibrate(30)
 	mark_dirty()
-
-
-func _ask_more(o: Dictionary) -> void:
-	var pay := int(o.get("pay", 0))
-	var buttons: Array = []
-	for k in [1.1, 1.25, 1.5]:
-		var ask := int(round(pay * float(k)))
-		buttons.append([tr("SH_ASK").format({"p": UI.money(ask)}), func():
-			var r: Dictionary = Game.haggle_order(o, ask)
-			Sfx.play("coin" if str(r.get("result", "")) != "refuse" else "bad")
-			mark_dirty(), UI.CARD2])
-	buttons.append([tr("CANCEL"), func(): pass, UI.CARD])
-	main.dialog(tr("SH_ASK_MORE"), tr("SH_ASK_D").format({"p": UI.money(pay)}), buttons, true, "handshake")
 
 
 func _decline(o: Dictionary) -> void:
@@ -518,12 +515,19 @@ func _buy(id: String, express: bool) -> void:
 # ---------------------------------------------------------------- second-hand market
 
 func _build_market() -> void:
-	if Game.used.is_empty():
+	top.add_child(chips([["", tr("SH_ALL")], ["pc", tr("PH_WHOLE")], ["part", tr("PH_PARTS")]], ads, func(id: String):
+		ads = id
+		scroller.scroll_vertical = 0
+		mark_dirty()))
+	var list: Array = Game.used.filter(func(l): return ads == "" or l.has("pc") == (ads == "pc"))
+	if list.is_empty():
 		empty_note("SH_MARKET_EMPTY", "tag", "SH_MARKET_EMPTY_D")
 		return
-	body.add_child(wrap_label(tr("SH_MARKET_HINT"), 18, UI.MUTED))
-	for x in Game.used:
-		body.add_child(listing_card(x, true))
+	# whole computers first
+	for pcs in [true, false]:
+		for l in list:
+			if l.has("pc") == pcs:
+				body.add_child(listing_card(l, true))
 
 
 # ---------------------------------------------------------------- bank and reviews
@@ -574,7 +578,7 @@ func _build_bank() -> void:
 		var h := UI.hbox(12)
 		c.add_child(h)
 		var client := str(r.get("client", ""))
-		h.add_child(UI.avatar(who(client), name_color(client), 60))
+		h.add_child(face(client, 60))
 		var tv := UI.vbox(4)
 		tv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		h.add_child(tv)

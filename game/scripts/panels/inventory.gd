@@ -20,7 +20,14 @@ func watch() -> Array:
 
 
 func build() -> void:
+	var mine: Array = Game.pcs.filter(func(p): return str(p.get("owner", "")) == "me" and not (p.parts as Dictionary).is_empty())
+	if not mine.is_empty() and cat == "":
+		body.add_child(section(tr("PH_PCS")))
+		for p in mine:
+			body.add_child(_pc_row(p))
 	if Game.inventory.is_empty() and Game.deliveries.is_empty():
+		if not mine.is_empty():
+			return
 		empty_note("SH_STORE_EMPTY", "package-open", "SH_STORE_EMPTY_D")
 		var go := UI.button(tr("SH_APP_SHOP"), func(): main.open_panel("phone", {"app": "shop"}), UI.GREEN, 92, 24, "shopping-cart")
 		body.add_child(go)
@@ -74,3 +81,32 @@ func _on_way() -> Control:
 		row.add_child(line)
 		v.add_child(row)
 	return card
+
+
+## One of your computers: tap to sell it, the button puts it on the bench.
+func _pc_row(pc: Dictionary) -> Control:
+	var t := tap_card(func(): sell_pc_sheet(pc), UI.CARD, 12, 22)
+	t.add_to_group("tut:my_pc")
+	var h := UI.hbox(14)
+	t.add_child(h)
+	h.add_child(pc_picture(pc, 116))
+	var v := UI.vbox(3)
+	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	v.alignment = BoxContainer.ALIGNMENT_CENTER
+	h.add_child(v)
+	v.add_child(Kit.clamp_lines(wrap_label(tr(str(pc.get("name", "PC"))), 22, UI.TEXT, true), 1))
+	var specs: Array = []
+	for c in ["cpu", "gpu"]:
+		if pc.parts.has(c):
+			specs.append(Data.short_name(str(pc.parts[c].id)))
+	v.add_child(Kit.clamp_lines(wrap_label(" · ".join(specs), 18, UI.MUTED), 2))
+	if pc.has("ask"):
+		v.add_child(state_line({"text": tr("PH_AD_ON").format({"p": UI.money(int(pc.ask))}), "color": UI.GREEN, "icon": "tag"}, 18))
+	if int(pc.uid) == Game.bench_pc:
+		h.add_child(UI.badge(tr("PH_ON_TABLE"), UI.MUTED, 18))
+	else:
+		h.add_child(UI.icon_button("wrench", func():
+			Game.put_on_bench(pc)
+			main.refresh_world()
+			main.open_panel("bench"), UI.CARD2, 80))
+	return t

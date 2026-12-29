@@ -561,8 +561,11 @@ func back() -> void:
 		var root: Control = overlay.get_child(overlay.get_child_count() - 1)
 		if root.get_meta("closable", false):
 			pop_overlay(root)
-		elif root.has_method("cancel"):
-			root.call("cancel")
+		else:
+			for c in root.get_children():
+				if c.has_method("cancel"):
+					c.call("cancel")
+					break
 		return
 	if title_visible():
 		get_tree().quit()
