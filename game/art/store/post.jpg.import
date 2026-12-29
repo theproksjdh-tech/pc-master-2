@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://bwo6qliv0ctlf"
-path="res://.godot/imported/stas.png-1ad24b3e7b720fb7b9925a83bb356334.ctex"
+uid="uid://o0w6k5tyj17s"
+path="res://.godot/imported/post.jpg-329438cf5bba01403f0f31263a2ee0ef.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://art/portraits/stas.png"
-dest_files=["res://.godot/imported/stas.png-1ad24b3e7b720fb7b9925a83bb356334.ctex"]
+source_file="res://art/store/post.jpg"
+dest_files=["res://.godot/imported/post.jpg-329438cf5bba01403f0f31263a2ee0ef.ctex"]
 
 [params]
 

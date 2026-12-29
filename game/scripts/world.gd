@@ -897,6 +897,9 @@ func _track_window() -> void:
 	var k := 2.0 * tan(deg_to_rad(cam.fov) * 0.5)   # visible width per metre of distance
 	if _fit.has("box"):
 		var fit := _solve_fit(band, vp)
+		# while screens change there may be no free window yet: keep the last good view
+		if not is_finite(float(fit.v_off)) or not is_finite(float(fit.dist)) or not (fit.at as Vector3).is_finite() or float(fit.dist) <= 0.0:
+			return
 		_target.pivot = fit.at
 		_target.dist = clampf(float(fit.dist) * _zoom, 0.3, 2.4)
 		_target.v_off = float(fit.v_off) * float(_target.dist) / float(fit.dist)
@@ -1028,6 +1031,10 @@ func _process(delta: float) -> void:
 	var k := 1.0 - exp(-delta * 7.0)
 	pivot = pivot.lerp(_target.pivot, k)
 	dist = lerpf(dist, _target.dist, k)
+	if not is_finite(float(_target.v_off)):
+		_target.v_off = 0.0
+	if not is_finite(v_off):
+		v_off = 0.0
 	v_off = lerpf(v_off, _target.v_off, k)
 	if _ang_on:
 		if not Vector2(yaw, pitch).is_equal_approx(_ang_last):

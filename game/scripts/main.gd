@@ -495,6 +495,18 @@ func open_panel(id: String, arg: Variant = null) -> void:
 	Sfx.play("open")
 
 
+## Walk to the bench with a part from the storage in the hand.
+func bring_to_bench(inst: Dictionary) -> void:
+	if Game.bench().is_empty():
+		Game.start_build()
+		refresh_world()
+	open_panel("bench")
+	for i in 8:
+		await get_tree().process_frame
+	if current_id == "bench" and current_panel.get("hands") != null:
+		current_panel.hands.bring(inst)
+
+
 func _drop_panel() -> void:
 	if current_panel != null and is_instance_valid(current_panel):
 		current_panel.queue_free()

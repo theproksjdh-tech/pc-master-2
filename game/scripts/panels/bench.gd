@@ -183,7 +183,7 @@ func _build_fit_bar() -> void:
 
 func _on_carry() -> void:
 	var c: Dictionary = hands.carrying()
-	var waits: bool = not c.is_empty() and c.from != "pc" and (c.stage == "fit" or not (c.placed as Array).is_empty())
+	var waits: bool = not c.is_empty() and c.from != "pc" and (c.stage == "fit" or c.get("brought", false) or not (c.placed as Array).is_empty())
 	_fit_bar.visible = waits
 	(_fit_bar.get_node("Turn") as Control).visible = waits and c.stage == "fit"
 	_drawer_btn.visible = c.is_empty()

@@ -4,7 +4,62 @@ extends BasePanel
 
 const FILTERS := ["", "mb", "cpu", "cool", "ram", "gpu", "sto", "psu", "case"]
 
+const Room := preload("res://scripts/panels/store_room.gd")
+
 var cat := ""
+## false: the 3D room, true: the plain list
+var as_list := false
+var room: Control
+
+
+func handle_back() -> bool:
+	if super():
+		return true
+	if room != null and room.visible and room.holding():
+		room.drop_held()
+		return true
+	return false
+
+
+func _ready() -> void:
+	super()
+	var b := UI.icon_button("list", func():
+		as_list = not as_list
+		scroller.scroll_vertical = 0
+		mark_dirty(), UI.CARD, 80, UI.TEXT)
+	b.add_to_group("tut:store_list")
+	_head.right.add_child(b)
+	_head.right.move_child(b, 0)
+
+
+## The room stays the same node while the panel is open; it only learns what changed.
+func _build_room() -> void:
+	var row := UI.hbox(8)
+	for how in ["type", "price", "state", "name"]:
+		var id := str(how)
+		var b := UI.button(tr("ST_BY_" + id.to_upper()), func(): room.sort_by(id), UI.CARD, 60, 18)
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.clip_text = true
+		b.add_to_group("tut:sort_" + id)
+		row.add_child(b)
+	top.add_child(row)
+	if not Game.deliveries.is_empty():
+		top.add_child(state_line({"text": tr("ST_COMING").format({"n": Game.deliveries.size()}), "color": UI.WARN, "icon": "truck"}, 18))
+	if room == null:
+		room = Room.new()
+		room.set("main", main)
+		scroller.get_parent().add_child(room)
+		room.details.connect(func(inst): show_part(inst))
+		room.pc_picked.connect(func(pc): sell_pc_sheet(pc))
+		room.pc_to_bench.connect(func(pc):
+			Game.put_on_bench(pc)
+			main.refresh_world()
+			main.open_panel("bench"))
+		room.to_bench.connect(main.bring_to_bench)
+	else:
+		if room.holding():
+			room.drop_held()
+		room.fill()
 
 
 func title() -> String:
@@ -20,6 +75,13 @@ func watch() -> Array:
 
 
 func build() -> void:
+	scroller.visible = as_list
+	if not as_list:
+		_build_room()
+		room.visible = true
+		return
+	if room != null:
+		room.visible = false
 	var mine: Array = Game.pcs.filter(func(p): return str(p.get("owner", "")) == "me" and not (p.parts as Dictionary).is_empty())
 	if not mine.is_empty() and cat == "":
 		body.add_child(section(tr("PH_PCS")))

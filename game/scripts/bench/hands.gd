@@ -226,7 +226,7 @@ func _begin(p: Vector2) -> void:
 		return
 	if not _carry.is_empty():
 		var at := _sp((_carry.anchor as Vector3) + (_carry.offset as Vector3))
-		if p.distance_to(at) < 130.0:
+		if p.distance_to(at) < (230.0 if _carry.get("brought", false) and _carry.stage != "fit" else 130.0):
 			_g = {"k": "push", "v": 0.0} if _carry.stage == "fit" else {"k": "carry"}
 			return
 		_g = {"k": "orbit", "from": p}
@@ -933,6 +933,23 @@ func offer(inst: Dictionary) -> void:
 	_arrive()
 
 
+## A part comes from the storage in the hand: it floats over the bench and waits for a finger.
+func bring(inst: Dictionary) -> void:
+	refresh()
+	take(inst, size * 0.5)
+	if _carry.is_empty():
+		return
+	_carry["brought"] = true
+	_g = {}
+	await get_tree().create_timer(0.45).timeout          # the camera is still flying
+	if not _carry.is_empty() and _carry.get("brought", false):
+		_follow(Vector2(size.x * 0.5, (size.y - tray_h) * 0.6) + (_carry.grab as Vector2))
+		var low: Vector3 = _carry.offset                   # never sunk into the desk
+		low.y = maxf(low.y, 0.07 - (_carry.anchor as Vector3).y)
+		_place(low)
+		carry_changed.emit()
+
+
 func _place(offset: Vector3) -> void:
 	if _carry.is_empty():
 		return
@@ -1010,7 +1027,9 @@ func carry_drop(p: Vector2) -> void:
 	if _carry.cat == "case" or minf(at.distance_to(seat), p.distance_to(seat)) < 115.0:
 		_arrive()
 	elif _carry.stage != "fit":
-		if (_carry.placed as Array).is_empty():
+		if _carry.get("brought", false):
+			_follow(p)
+		elif (_carry.placed as Array).is_empty():
 			put_away()
 		else:
 			_place(Vector3(-0.06, 0.02, 0.08))

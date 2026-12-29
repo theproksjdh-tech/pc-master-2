@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://lw2xr34wcn1x"
-path="res://.godot/imported/client_yuki.png-0faeb51fe2c85daff8b1f3805dd9d1da.ctex"
+uid="uid://gabjuyyufjuo"
+path="res://.godot/imported/wall.jpg-5d60b59b744f17e73d7898fcc4a301ea.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://art/portraits/client_yuki.png"
-dest_files=["res://.godot/imported/client_yuki.png-0faeb51fe2c85daff8b1f3805dd9d1da.ctex"]
+source_file="res://art/store/wall.jpg"
+dest_files=["res://.godot/imported/wall.jpg-5d60b59b744f17e73d7898fcc4a301ea.ctex"]
 
 [params]
 
