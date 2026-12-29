@@ -199,6 +199,14 @@ func fail_path() -> void:
 func run(main) -> void:
 	m = main
 	Game.autosave = false
+	var part := ""
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--only="):
+			part = a.substr(7)
+	if part != "":
+		await call(part)
+		print("REPAIR ", part, ": ", "PASS" if fails == 0 else "FAIL")
+		return
 	await service()
 	await caps()
 	await bga()

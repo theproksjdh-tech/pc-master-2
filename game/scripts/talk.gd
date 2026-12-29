@@ -25,19 +25,25 @@ const WORDS := {
 	"specs": ["характеристик", "что внутри", "какая видюх", "видеокарт", "процессор", "комплектаци", "specs", "inside", "what's in", "gpu", "cpu", "graphics card", "що всередині", "qué trae", "o que tem", "was ist drin", "qu'y a", "içinde ne", "co w środku", "配置", "里面", "中身", "사양"],
 	"look": ["посмотр", "открыт", "открой", "вскрыт", "включит", "включи", "показать", "покаж", "can i look", "open it", "turn it on", "power it", "show me", "подивит", "=ver", "mirar", "ligar", "ansehen", "einschalten", "voir", "allumer", "bakabilir", "açabilir", "obejrzeć", "włączyć", "看看", "打开", "見せ", "켜", "열어"],
 	"rude": ["дурак", "идиот", "козел", "козёл", "мошенн", "обман", "жулик", "хрен", "тупой", "stupid", "idiot", "fuck", "scam", "cheat", "дурень", "estafa", "idiota", "golpe", "betrug", "arnaque", "dolandır", "oszust", "骗子", "バカ", "詐欺", "사기", "바보"],
+	"about": ["о себе", "кто вы", "кто ты", "чем занима", "расскажи о", "about yourself", "who are you", "what do you do", "про себе", "de ti", "de você", "von dir", "de toi", "kendinden", "o sobie", "你自己", "あなたのこと", "자기소개"],
+	"joke": ["шутк", "анекдот", "пошути", "рассмеши", "joke", "funny", "жарт", "chiste", "piada", "witz", "blague", "şaka", "żart", "笑话", "冗談", "농담"],
+	"history": ["как так", "как это произ", "как это случ", "как сломал", "что ты дела", "что вы дела", "роняли", "how did", "what did you do", "як так", "cómo pasó", "como aconteceu", "wie kam", "comment c'est", "nasıl oldu", "jak to się", "怎么弄", "どうして", "어쩌다"],
+	"nice": ["молодец", "классн", "крут", "красив", "приятно", "вы лучш", "ты лучш", "нрав", "nice", "=cool", "awesome", "great", "beautiful", "гарн", "genial", "legal", "super", "çok iyi", "świetn", "真棒", "すごい", "멋"],
+	"bye": ["=пока", "до свидан", "до встреч", "до связи", "увидимся", "=bye", "goodbye", "see you", "бувай", "adiós", "tchau", "tschüss", "au revoir", "görüşürüz", "=pa", "再见", "さようなら", "잘 가"],
 	"howru": ["как дела", "как жизнь", "как ты", "как вы", "how are you", "how's it going", "як справи", "qué tal", "cómo estás", "tudo bem", "wie geht", "ça va", "nasılsın", "co słychać", "你好吗", "元気", "잘 지내"],
 }
 const PERS_TOP := {"kind": 1.3, "picky": 1.2, "hurry": 1.45, "stingy": 1.1, "gamer": 1.25}
 const SUGGEST := {"TK_SUG_WHAT": "problem", "TK_SUG_YES": "yes", "TK_SUG_WHEN": "when", "TK_SUG_DELAY": "delay",
 	"TK_SUG_COND": "condition", "TK_SUG_TAKE": "yes", "TK_SUG_DEAL": "yes", "TK_SUG_WARR": "warranty", "TK_SUG_HOWRU": "howru",
+	"TK_SUG_ABOUT": "about", "TK_SUG_JOKE": "joke", "TK_SUG_HIST": "history", "TK_SUG_WHY": "why", "TK_SUG_FOR": "why",
 	"TK_SUG_MORE": "", "TK_SUG_OFFER": "", "TK_SUG_ASKMORE": ""}
 ## Keys with several phrasings (key, key_2, ...).
 const VARIANTS := {"TK_HUH": 3, "TK_THANKS": 2, "TK_HOWRU": 2, "TK_C_COUNTER": 2, "TK_C_OK": 2, "TK_S_COUNTER": 3,
-	"TK_S_OK": 2, "TK_S_LOWBALL": 2, "TK_B_COUNTER": 2, "TK_B_ASK": 3, "TK_C_BYE": 2}
+	"TK_S_OK": 2, "TK_S_LOWBALL": 2, "TK_B_COUNTER": 2, "TK_B_ASK": 3, "TK_C_BYE": 2, "TK_JOKE": 4}
 
 
 static func reply(ctx: Dictionary, text: String) -> Dictionary:
-	var out := {"lines": [], "action": "", "price": 0, "mood": 0}
+	var out := {"lines": [], "action": "", "price": 0, "mood": 0, "pers": _pers(ctx), "who": _who(ctx), "mem": _mem(ctx)}
 	var t := _norm(text)
 	if t.strip_edges() == "":
 		return out
@@ -61,6 +67,9 @@ static func reply(ctx: Dictionary, text: String) -> Dictionary:
 		_say(out, "TK_RUDE")
 		mem["rude"] = int(mem.get("rude", 0)) + 1
 		return out
+	# small talk works with everybody
+	if price == 0 and _small_talk(kind, found, out):
+		return out
 	if "greet" in found and not mem.get("greeted", false) and found.size() == 1 and price == 0:
 		mem["greeted"] = true
 		var pers := str(_data(ctx).get("pers", _data(ctx).get("persona", "kind")))
@@ -80,20 +89,73 @@ static func reply(ctx: Dictionary, text: String) -> Dictionary:
 	return out
 
 
-## Three quick replies for the current state of the chat.
+## The character: kind, picky, hurry, stingy, gamer (clients, buyers) or honest, shady, greedy, hurry (sellers).
+static func _pers(ctx: Dictionary) -> String:
+	var d := _data(ctx)
+	if ctx.has("listing"):
+		return str(d.get("persona", Game.SELLER_PERS.get(d.get("seller", ""), "honest")))
+	var who := _who(ctx)
+	if Data.CLIENTS.has(who):
+		return str(Data.CLIENTS[who].pers)
+	return str(d.get("pers", d.get("persona", "kind")))
+
+
+static func _who(ctx: Dictionary) -> String:
+	var d := _data(ctx)
+	return str(d.get("client", d.get("seller", d.get("name", ctx.get("client", "")))))
+
+
+## Stories, jokes, compliments and goodbyes. True when it answered.
+static func _small_talk(kind: String, found: Array, out: Dictionary) -> bool:
+	var pers := str(out.pers)
+	if "joke" in found:
+		out.mood = 1
+		_say(out, "TK_JOKE")
+	elif "about" in found or (kind == "buyer" and "why" in found):
+		out.mood = 1
+		var who := str(out.who).trim_prefix("NM_")
+		if _has("TK_ME_" + who):
+			# the stories take turns
+			var n := int(out.mem.get("me", 0))
+			out.mem["me"] = n + 1
+			_say(out, "TK_ME_" + who + ("_2" if n % 2 == 1 else ""))
+		elif kind == "seller":
+			_say(out, "TK_ME_" + pers.to_upper())
+		else:
+			_say(out, "TK_B_FOR_" + pers.to_upper())
+	elif kind == "order" and "history" in found:
+		_say(out, "TK_HIST_" + pers.to_upper())
+	elif "nice" in found and found.size() == 1:
+		out.mood = 2
+		_say(out, "TK_NICE")
+	elif "bye" in found and found.size() == 1:
+		_say(out, "TK_BYE")
+	else:
+		return false
+	return true
+
+
+static func _has(key: String) -> bool:
+	return String(TranslationServer.translate(key)) != key
+
+
+## Quick replies for the current state of the chat: first the business, then small talk.
 static func suggest(ctx: Dictionary) -> Array:
 	var kind := str(ctx.get("kind", "story"))
 	var d := _data(ctx)
 	match kind:
 		"order":
 			if str(d.get("stage", "")) == "offer":
-				return [_tr("TK_SUG_WHAT"), _tr("TK_SUG_MORE", {"price": _round(float(d.get("pay", 0)) * 1.2)}), _tr("TK_SUG_YES")]
-			return [_tr("TK_SUG_WHAT"), _tr("TK_SUG_WHEN"), _tr("TK_SUG_DELAY")]
+				return [_tr("TK_SUG_WHAT"), _tr("TK_SUG_MORE", {"price": _round(float(d.get("pay", 0)) * 1.2)}), _tr("TK_SUG_YES"),
+					_tr("TK_SUG_HIST"), _tr("TK_SUG_ABOUT"), _tr("TK_SUG_JOKE")]
+			return [_tr("TK_SUG_WHAT"), _tr("TK_SUG_WHEN"), _tr("TK_SUG_DELAY"), _tr("TK_SUG_HIST"), _tr("TK_SUG_ABOUT"), _tr("TK_SUG_JOKE")]
 		"seller":
-			return [_tr("TK_SUG_COND"), _tr("TK_SUG_OFFER", {"price": _round(float(d.get("price", 0)) * 0.8)}), _tr("TK_SUG_TAKE")]
+			return [_tr("TK_SUG_COND"), _tr("TK_SUG_OFFER", {"price": _round(float(d.get("price", 0)) * 0.8)}), _tr("TK_SUG_TAKE"),
+				_tr("TK_SUG_WHY"), _tr("TK_SUG_ABOUT"), _tr("TK_SUG_JOKE")]
 		"buyer":
-			return [_tr("TK_SUG_DEAL"), _tr("TK_SUG_ASKMORE", {"price": _round(float(d.get("offer", 0)) * 1.15)}), _tr("TK_SUG_WARR")]
-	return [_tr("TK_SUG_HOWRU"), _tr("TK_SUG_WHAT")]
+			return [_tr("TK_SUG_DEAL"), _tr("TK_SUG_ASKMORE", {"price": _round(float(d.get("offer", 0)) * 1.15)}), _tr("TK_SUG_WARR"),
+				_tr("TK_SUG_FOR"), _tr("TK_SUG_JOKE")]
+	return [_tr("TK_SUG_HOWRU"), _tr("TK_SUG_ABOUT"), _tr("TK_SUG_JOKE")]
 
 
 # ---------------------------------------------------------------- client with an order
@@ -452,6 +514,11 @@ static func _tr(key: String, args := {}) -> String:
 
 
 static func _say(out: Dictionary, key: String, args := {}) -> void:
+	# people answer in their own manner when there is a line for it
+	var own := key + "_" + str(out.get("pers", "")).to_upper()
+	if _has(own):
+		out.lines.append(_tr(own, args))
+		return
 	var n := int(VARIANTS.get(key, 1))
 	if n > 1:
 		var i := Game.rng.randi_range(1, n)

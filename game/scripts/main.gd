@@ -1228,13 +1228,14 @@ func shot(name: String) -> void:
 	await RenderingServer.frame_post_draw
 	_shot_n += 1
 	get_viewport().get_texture().get_image().save_png(out_dir.path_join("%02d_%s.png" % [_shot_n, name]))
+	# undrawn frames are quick: tests draw only for screenshots (needs --fixed-fps 60)
+	RenderingServer.render_loop_enabled = not tooling
 
 
 func wait(sec: float) -> void:
 	if tooling:
 		RenderingServer.render_loop_enabled = false
 	await get_tree().create_timer(sec).timeout
-	RenderingServer.render_loop_enabled = true
 
 
 # ---------------------------------------------------------------- inner classes

@@ -24,6 +24,14 @@ var _lines: Array = []  # answer lines still to be "typed"
 var _wait := 0.0
 var _key := ""
 var _bought := false
+var _story := {}
+# the line being spoken right now
+var _voice: Voice
+var _said := {}
+var _said_l: Label
+var _said_face: Control
+var _said_i := 0
+var _hold := 0.0
 
 
 func setup(h: BasePanel, what: Dictionary) -> void:
@@ -36,6 +44,8 @@ func setup(h: BasePanel, what: Dictionary) -> void:
 func _ready() -> void:
 	size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_voice = Voice.new()
+	add_child(_voice)
 	var col := UI.vbox(0)
 	col.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(col)
@@ -50,6 +60,10 @@ func _ready() -> void:
 	_list = UI.vbox(10)
 	_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	m.add_child(_list)
+	# a tap on the talk shows the whole line at once
+	_scroll.gui_input.connect(func(e: InputEvent):
+		if e is InputEventMouseButton and e.pressed:
+			_finish_line())
 	_scroll.get_v_scroll_bar().changed.connect(_to_end)
 	var bar := PanelContainer.new()
 	var sb := UI.box(UI.PANEL, 0, 0)
@@ -96,7 +110,48 @@ func _ready() -> void:
 	bv.add_child(_kb)
 	if not deal.is_empty() and _msgs().is_empty():
 		_add("client", str(deal.get("note", "TK_S_PRICE")) if deal.has("pc") else tr("TK_S_LOOK" if live else "TK_HI_KIND"))
+	if (not deal.is_empty() and _msgs().size() == 1) or (client != "" and main_unread()):
+		_speak(_msgs()[-1])
 	refresh()
+
+
+func main_unread() -> bool:
+	return int(Game.unread.get(client, 0)) > 0 and not _msgs().is_empty() and str(_msgs()[-1].get("from", "")) == "client"
+
+
+## Print a line letter by letter with the voice of its owner.
+func _speak(m: Dictionary) -> void:
+	_said = m
+	_said_i = 0
+	_hold = 0.15
+
+
+func _finish_line() -> void:
+	if _said.is_empty():
+		return
+	_said = {}
+	if _said_l != null and is_instance_valid(_said_l):
+		_said_l.visible_characters = -1
+	_wait = 0.35
+
+
+func _talk_on(delta: float) -> void:
+	if _said_l == null or not is_instance_valid(_said_l):
+		return
+	if _said_face != null and is_instance_valid(_said_face):
+		_said_face.scale = _said_face.scale.lerp(Vector2.ONE, minf(1.0, delta * 14.0))
+	_hold -= delta
+	var text := _said_l.text
+	while _hold <= 0.0:
+		if _said_i >= text.length():
+			_finish_line()
+			return
+		var ch := text[_said_i]
+		_said_i += 1
+		_said_l.visible_characters = _said_i
+		_hold += 1.0 / Voice.pace(_portrait_name()) + Voice.pause(ch)
+		if _voice.letter(_portrait_name(), ch, text, _said_i) and _said_face != null and is_instance_valid(_said_face):
+			_said_face.scale = Vector2(1.03, 1.09)
 
 
 func _margin(t: int, b: int) -> MarginContainer:
@@ -154,7 +209,7 @@ func _ctx() -> Dictionary:
 	if not s.is_empty():
 		return {"kind": "buyer", "sale": s}
 	var o := order()
-	return {"kind": "order", "order": o} if not o.is_empty() else {"kind": "story", "mem": {}}
+	return {"kind": "order", "order": o} if not o.is_empty() else {"kind": "story", "client": client, "mem": _story}
 
 
 # ---------------------------------------------------------------- talking
@@ -163,6 +218,7 @@ func send(text: String) -> void:
 	text = text.strip_edges()
 	if text == "" or _asked != "" or not _lines.is_empty():
 		return
+	_finish_line()
 	field.clear()
 	Sfx.play("pop")
 	_add("me", text)
@@ -196,6 +252,9 @@ func _process(delta: float) -> void:
 	_keyboard(delta)
 	if _dots and is_instance_valid(_dots):
 		_dots.queue_redraw()
+	if not _said.is_empty():
+		_talk_on(delta)
+		return
 	if _asked == "" and _lines.is_empty():
 		return
 	_wait -= delta
@@ -205,7 +264,7 @@ func _process(delta: float) -> void:
 		_answer()
 	if not _lines.is_empty():
 		_add("client", str(_lines.pop_front()))
-		Sfx.play("msg")
+		_speak(_msgs()[-1])
 		_wait = 0.9
 	refresh()
 
@@ -240,7 +299,7 @@ func refresh() -> void:
 		return
 	var o := order() if deal.is_empty() else {}
 	var s := sale() if deal.is_empty() else {}
-	var typing := _asked != "" or not _lines.is_empty()
+	var typing := _asked != "" or (not _lines.is_empty() and _said.is_empty())
 	var pc_ok := not o.is_empty() and int(o.get("pc", -1)) >= 0 and Game.can_deliver(o, Game.find_pc(int(o.pc)))
 	var last: Dictionary = _msgs()[-1] if not _msgs().is_empty() else {}
 	var key := str([_msgs().size(), last.get("text_key", ""), last.get("minute", 0), typing, o.get("stage", ""), o.get("pay", 0), o.get("deadline", 0), pc_ok,
@@ -251,6 +310,8 @@ func refresh() -> void:
 	if client != "":
 		Game.mark_read(client)
 	UI.clear(_list)
+	_said_l = null
+	_said_face = null
 	var prev := ""
 	var day := -1
 	for m in _msgs():
@@ -310,12 +371,16 @@ func _bubble(m: Dictionary, first: bool) -> Control:
 	else:
 		sb.corner_radius_bottom_left = 6
 	p.add_theme_stylebox_override("panel", sb)
+	p.mouse_filter = Control.MOUSE_FILTER_PASS
 	var v := UI.vbox(0)
 	p.add_child(v)
-	var l := UI.label(text, 21, UI.TEXT)
+	var l := UI.label(text, 24, UI.TEXT)
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	l.custom_minimum_size.x = clampf(UI.font_body.get_multiline_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, 460, 21).x + 6.0, 56.0, 466.0)
+	l.custom_minimum_size.x = clampf(UI.font_body.get_multiline_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, 476, 24).x + 6.0, 56.0, 482.0)
 	v.add_child(l)
+	if is_same(m, _said):
+		l.visible_characters = _said_i
+		_said_l = l
 	var t := UI.label(BasePanel.clock(int(m.get("minute", 0))), 14, UI.MUTED)
 	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	v.add_child(t)
@@ -324,10 +389,15 @@ func _bubble(m: Dictionary, first: bool) -> Control:
 		row.add_child(p)
 		return row
 	if first:
-		row.add_child(BasePanel.face(_portrait_name(), 56))
+		var f := BasePanel.face(_portrait_name(), 92)
+		f.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+		f.pivot_offset = Vector2(46, 92)
+		row.add_child(f)
+		if is_same(m, _said):
+			_said_face = f
 	else:
 		var gap := Control.new()
-		gap.custom_minimum_size.x = 56
+		gap.custom_minimum_size.x = 92
 		row.add_child(gap)
 	row.add_child(p)
 	row.add_child(UI.spacer())
@@ -336,7 +406,7 @@ func _bubble(m: Dictionary, first: bool) -> Control:
 
 func _typing() -> Control:
 	var row := UI.hbox(10)
-	row.add_child(BasePanel.face(_portrait_name(), 56))
+	row.add_child(BasePanel.face(_portrait_name(), 92))
 	var p := PanelContainer.new()
 	p.add_theme_stylebox_override("panel", UI.box(UI.CARD, 22, 12))
 	_dots = Control.new()
@@ -418,5 +488,8 @@ func _try(how: String) -> void:
 		return
 	Sfx.play("power" if how == "power_on" and r.ok else "box")
 	# a refusal is said by the seller, everything else is what you notice yourself
+	_finish_line()
 	_add("note" if r.ok else "client", str(r.text))
+	if not r.ok:
+		_speak(_msgs()[-1])
 	refresh()

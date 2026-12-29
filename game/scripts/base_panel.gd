@@ -412,7 +412,7 @@ const FACES := {"NM_GALYA": "galya", "NM_OLEG": "oleg", "NM_TIMUR": "timur", "NM
 	"WK_VITYA": "vitya", "WK_ARSEN": "arsen", "WK_SONYA": "sonya", "WK_GLEB": "gleb", "WK_NIKA": "nika"}
 
 
-## Portrait in a coloured circle; a letter when there is no picture.
+## Pixel portrait on a coloured tile; a letter when there is no picture.
 static func face(client: String, sz := 72) -> Control:
 	var path := "res://art/people/%s.png" % str(FACES.get(client, ""))
 	if not FACES.has(client) or not ResourceLoader.exists(path):
@@ -421,19 +421,15 @@ static func face(client: String, sz := 72) -> Control:
 	c.custom_minimum_size = Vector2(sz, sz)
 	c.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	c.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	var tex: Texture2D = load(path)
-	var bg := name_color(client).lerp(UI.PLATE, 0.45)
-	var n := 40
-	var pts := PackedVector2Array()
-	var uvs := PackedVector2Array()
-	for i in n:
-		var d := Vector2.from_angle(TAU * i / n)
-		pts.append(Vector2(sz, sz) * 0.5 + d * sz * 0.5)
-		# the head fills the circle
-		uvs.append(Vector2(0.5, 0.42) + d * 0.41)
+	var bg := StyleBoxFlat.new()
+	bg.bg_color = name_color(client).lerp(UI.PLATE, 0.5)
+	bg.set_corner_radius_all(maxi(8, int(sz * 0.2)))
 	c.draw.connect(func():
-		c.draw_circle(Vector2(sz, sz) * 0.5, sz * 0.5, bg)
-		c.draw_polygon(pts, PackedColorArray([Color.WHITE]), uvs, tex))
+		c.draw_style_box(bg, Rect2(0, 0, sz, sz))
+		# head and collar out of the 64x64 picture
+		c.draw_texture_rect_region(tex, Rect2(sz * 0.04, sz * 0.02, sz * 0.92, sz * 0.92), Rect2(8, 3, 48, 48)))
 	return c
 
 

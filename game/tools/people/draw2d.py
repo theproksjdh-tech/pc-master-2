@@ -44,15 +44,20 @@ def flat(d,n):
     rim=1/(1+np.exp(-((s@np.array([.93,.1,.35]))-.86)*50)); o=o+(1-o)*(rim*(~eye))[...,None]*.18
     e=np.zeros(a.shape,bool)
     return im(o,N.gaussian_filter(a.astype(np.float32),1))
-def pixel(d,n,q=56):
+def pixel(d,n,q=64):
     c,no,idm,a=load(d,n); s,k=shade(no,idm,a,9); L=np.array([-.55,-.62,.56]); l=s@(L/np.linalg.norm(L)); eye=abs(idm[...,0]-.8)<.05
-    b=np.where(eye,1,np.where(l>.72,1.12,np.where(l>.2,.95,.62)))[...,None]; o=np.clip(c*b,0,1)
-    o=np.dstack([o*a[...,None],a]); 
-    t=Image.fromarray((o*255).astype(np.uint8),'RGBA').resize((q,q),Image.BOX); x=np.asarray(t).astype(float); al=x[...,3]>110; rgb=x[...,:3]/np.maximum(x[...,3:],1)*255
-    rgb=np.clip(rgb,0,255); p=Image.fromarray(rgb.astype(np.uint8)).quantize(28,method=Image.MEDIANCUT,dither=0).convert('RGB'); x=np.asarray(p).copy()
-    out=N.binary_dilation(al)&~al; x[out]=(18,14,22); r=np.dstack([x,((al|out)*255).astype(np.uint8)])
-    return Image.fromarray(r,'RGBA').resize((q*18,q*18),Image.NEAREST)
+    kind=idm[...,0]; b=np.where(eye,1.05,np.where(l>.74,1.10,np.where(l>.22,.96,.64)))[...,None]; o=np.clip(c*b,0,1)
+    raw=no@(L/np.linalg.norm(L)); hl=((N.gaussian_filter(raw,4)>.93)&(abs(kind-.3)<.05))[...,None]; o=np.where(hl,o+(1-o)*.22,o)
+    f=o.shape[0]//q; A=a[...,None].astype(np.float32); box=lambda z:z[:q*f,:q*f].reshape(q,f,q,f,-1).mean((1,3))
+    # whites and pupils must survive the shrinking
+    W=A*np.where(eye|(abs(kind-.9)<.05),2.2,1.)[...,None]
+    x=box(o*W)/np.maximum(box(W),1e-4); al=box(A)[...,0]>.45
+    x=.5+(x-.5)*1.06; x=np.clip(x*255,0,255).astype(np.uint8); x[~al]=x[al].mean(0)
+    x=np.asarray(Image.fromarray(x).quantize(40,method=Image.MEDIANCUT,kmeans=6,dither=0).convert('RGB')).copy()
+    out=N.binary_dilation(al)&~al; x[out]=(18,14,22)
+    return Image.fromarray(np.dstack([x,((al|out)*255).astype(np.uint8)]),'RGBA')
 if __name__=='__main__':
-    d,out=sys.argv[1:3]
-    for n in sys.argv[3:]:
-        for f in(comic,flat,pixel): f(d,n).save(f'{out}/{n}_{f.__name__}.png')
+    import os
+    d,out=sys.argv[1:3]; style={'comic':comic,'flat':flat,'pixel':pixel}[sys.argv[3]]
+    for n in sys.argv[4:]:
+        if os.path.exists(f'{d}/{n}_id.png'): style(d,n).save(f'{out}/{n}.png')
