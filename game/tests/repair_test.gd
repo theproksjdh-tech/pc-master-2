@@ -25,7 +25,8 @@ func open(script: String, mode: String, part: String, fault: String) -> Control:
 	m.add_child(g)
 	await m.wait(0.4)
 	check(g._area.size != Vector2.ZERO, mode + " laid out")
-	g._skilled = true
+	if "_skilled" in g:
+		g._skilled = true
 	return g
 
 
@@ -129,14 +130,30 @@ func caps() -> void:
 	g._deg.iron = 360
 	await m.shot("caps")
 	for x in g._j:
+		g._take("iron")
+		ev(g, x.p, true)
+		await m.wait(0.9)
+		await m.shot("caps_iron%d" % g._j.find(x))
+		ev(g, x.p, false)
+	for x in g._j:
 		await at_part(g, "iron", x.p, x.p, 1, 1.2)
 	await at_part(g, "tweezers", g.O, g.O + Vector2(-190, 200))
 	check(not g._on_board, "old capacitor lifted")
+	await m.shot("caps_bare")
 	for x in g._j:
 		await at_part(g, "flux", x.p, x.p, 2, 0.1)
 	for i in 6:
 		for x in g._j:
 			await at_part(g, "wick", x.p - Vector2(40, 0), x.p + Vector2(40, 0))
+	var t: Dictionary = g._tray[0]
+	g._take("tweezers")
+	ev(g, t.home, true)
+	for i in 6:
+		ev(g, t.home.lerp(g.O + Vector2(-20, 30), i / 5.0))
+	await m.wait(0.1)
+	await m.shot("caps_carry")
+	ev(g, t.home, null)
+	ev(g, t.home, false)
 	await right_part(g)
 	for x in g._j:
 		g._take("wire")
@@ -148,6 +165,10 @@ func caps() -> void:
 		ev(g, x.p, false)
 	await m.wait(0.2)
 	await m.shot("caps_soldered")
+	ev(g, g._j[0].p, true)
+	await m.wait(0.1)
+	await m.shot("caps_wire")
+	ev(g, g._j[0].p, false)
 	g._check()
 	await close(g, "caps_end")
 
@@ -174,6 +195,7 @@ func bga() -> void:
 	await air(g, func(): return g._free())
 	await at_part(g, "tweezers", g.O, g.O + Vector2(-190, 200))
 	check(not g._on_board, "old chip lifted")
+	await m.shot("bga_bare")
 	for i in 5:
 		for y in [-52, 0, 52]:
 			await at_part(g, "wick", g.O + Vector2(-90, y), g.O + Vector2(90, y))
@@ -211,6 +233,58 @@ func run(main) -> void:
 	await caps()
 	await bga()
 	await fail_path()
+	await looks()
+	await _old()
+
+
+## Every job opened, half done and burnt: for the eye.
+func looks() -> void:
+	await looks_a()
+	await looks_b()
+
+
+func looks_a() -> void:
+	await _look([["smd", "psu_fuse"], ["smd", "psu_short"]])
+
+
+func looks_b() -> void:
+	await _look([["conn", "gpu_conn"], ["bga", "gpu_vram"]])
+
+
+func _look(list: Array) -> void:
+	for v in list:
+		var part := "Seasonic Focus GX-750" if v[1].begins_with("psu") else "NVIDIA GeForce RTX 3070"
+		var g: Control = await open("solder", v[0], part, v[1])
+		await m.shot(v[1])
+		g._on_board = false
+		for x in g._j:
+			x.old = 0.0
+		g._j[1].flux = true
+		g._j[1].old = 0.7
+		await m.wait(0.1)
+		await m.shot(v[1] + "_bare")
+		g._placed = true
+		g._placed_txt = g._need
+		for x in g._j:
+			x.amt = 0.8
+			x.flux = true
+		if v[0] == "conn":
+			g._take("flip")
+			for i in 8:
+				g._pins[i].a = 0.2 * i
+				g._pins[i].flux = i % 3 > 0
+			g._bridges.append({"i": 5, "s": 1.0})
+			g._take("wire")
+			ev(g, g._pins[6].p, true)
+		else:
+			g._take("wick")
+			ev(g, g._j[0].p, true)
+		await m.wait(0.3)
+		await m.shot(v[1] + "_new")
+		g.queue_free()
+
+
+func _old() -> void:
 	for md in ["smd", "conn"]:
 		var g: Control = await open("solder", md, "", "")
 		await m.shot(md)
@@ -232,3 +306,28 @@ func run(main) -> void:
 			await m.shot("scope_decide")
 		g.queue_free()
 	print("REPAIR TEST: ", "PASS" if fails == 0 else "%d FAILURES" % fails)
+
+
+## The GPU core swap, stage by stage.
+func core() -> void:
+	var g: Control = await open("chipswap", "chip", "NVIDIA GeForce RTX 3070", "gpu_dead")
+	g._base = 150.0
+	for st in ["desolder", "lift", "clean", "reball", "melt_balls", "place", "solder"]:
+		g._si = g.STEPS.find(st)
+		g._temp = 205.0
+		if st == "clean":
+			g._chip_on = false
+		g._enter()
+		g._pos = g._area.get_center() + Vector2(30, 40)
+		g._down = st != "place"
+		if st == "lift":
+			g._drag_chip = true
+			g._lift = 0.35
+		if st in ["reball", "melt_balls"]:
+			for i in 90:
+				g._balls[i].on = true
+		await m.wait(0.35)
+		await m.shot("core_" + st)
+		g._drag_chip = false
+		g._lift = 0.0
+	g.queue_free()

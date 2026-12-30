@@ -31,6 +31,15 @@ var _check_t := -1.0
 var _area := Rect2()
 var _board: Control
 var _over: Control
+var _clip: Control        # the microscope picture, cut to _area
+var _bg: TextureRect
+var _pic: Control
+var _vig: ColorRect
+var _smoke: ColorRect
+var _fume := 0.0
+var _hang := 1.0          # the tool rising from the board after the finger leaves
+var _hang_at := Vector2.ZERO
+var _hang_tool := ""
 var _step: Label
 var _lbl: Label
 var _tools: HBoxContainer
@@ -68,6 +77,27 @@ func _ready() -> void:
 	for e in _board.els:
 		if e.t == "die":
 			e["hide"] = true
+	_board.visible = false
+	_clip = Control.new()
+	_clip.clip_contents = true
+	_clip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_clip)
+	_bg = TextureRect.new()
+	_bg.texture = SolderLook.tex("bg_core")
+	_bg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_clip.add_child(_bg)
+	_pic = Control.new()
+	_pic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_pic.draw.connect(_draw_pic)
+	_clip.add_child(_pic)
+	_vig = ColorRect.new()
+	_vig.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var vm := ShaderMaterial.new()
+	vm.shader = load("res://shaders/vignette.gdshader")
+	_vig.material = vm
+	_clip.add_child(_vig)
+	_smoke = SolderLook.smoke_node(_clip)
 	_over = Control.new()
 	_over.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_over.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -107,7 +137,15 @@ func _layout() -> void:
 	_area = Rect2(10, 205, size.x - 90, size.y - 205 - 200)
 	var s := minf(_area.size.x / 380.0, _area.size.y / 460.0)
 	_board.xf = Transform2D(0.0, Vector2(s, s), 0.0, _area.get_center() - FOOT * s)
-	_board.queue_redraw()
+	_clip.position = _area.position
+	_clip.size = _area.size
+	_pic.position = -_area.position
+	_pic.size = size
+	_vig.size = _area.size
+	(_vig.material as ShaderMaterial).set_shader_parameter("ratio", _area.size.y / _area.size.x)
+	# one baked unit is 12 units of the board, the footprint is in the middle of the picture
+	_bg.size = Vector2(44, 60) * 12.0 * s
+	_bg.position = _sp(FOOT) - _area.position - _bg.size * 0.5
 	_enter()
 
 
@@ -333,7 +371,38 @@ func _process(delta: float) -> void:
 		if _check_t > 1.6:
 			_check_t = -1.0
 			done.emit(_mistakes < 3)
+	_fx(delta)
 	_over.queue_redraw()
+	_pic.queue_redraw()
+
+
+func _fx(d: float) -> void:
+	var st := _stage()
+	var id := ""
+	if _down and not _finished:
+		if _heating():
+			id = "t_air"
+		elif st == "clean":
+			id = "t_braid"
+		elif st == "reball":
+			id = "t_pen"
+	if id != "":
+		_hang = maxf(0.0, _hang - d * 9.0)
+		_hang_at = _pos
+		_hang_tool = id
+	else:
+		_hang = minf(1.0, _hang + d * 3.2)
+	var want := clampf((_temp - 170.0) / 60.0, 0.0, 0.9) if _heating() else (0.6 if id == "t_braid" else 0.0)
+	_fume = move_toward(_fume, want, d * (1.4 if want > _fume else 0.6))
+	_smoke.visible = _fume > 0.01
+	_smoke.size = Vector2(460, 470) * size.x / 720.0
+	var at := _pos if st == "clean" else _area.get_center()
+	_smoke.position = at - _area.position - Vector2(_smoke.size.x * 0.5, _smoke.size.y - 10)
+	var m: ShaderMaterial = _smoke.material
+	m.set_shader_parameter("amount", _fume)
+	m.set_shader_parameter("clock", _t)
+	m.set_shader_parameter("wide", 0.05 if st == "clean" else 0.2)
+	(_vig.material as ShaderMaterial).set_shader_parameter("warm", clampf((_base - 40.0) / 110.0, 0.0, 1.0))
 
 
 func _check() -> void:
@@ -358,66 +427,52 @@ func _reball_rect() -> Rect2:
 	return Rect2(_area.get_center() - Vector2(s, s) * 0.5, Vector2(s, s))
 
 
+## The picture under the microscope: solder left on the pads, the chip, the stencil, the tool.
+func _draw_pic() -> void:
+	if _area.size == Vector2.ZERO:
+		return
+	var o := _pic
+	var st := _stage()
+	var sc := _sc()
+	var fr := Rect2(_sp(FOOT - Vector2(88, 88)), Vector2(176, 176) * sc)
+	if st in ["reball", "melt_balls"]:
+		_draw_reball(o)
+	else:
+		for i in _blobs.size():
+			var d: Dictionary = _blobs[i]
+			if d.a > 0.0:
+				var z := Vector2(15.0 + (i % 4) * 3.0, 13.0 + (i % 3) * 3.0) * sc * (0.35 + 0.65 * float(d.a))
+				o.draw_circle(_sp(d.bp) + Vector2(2, 4), z.x * 0.52, Color(0, 0, 0, 0.35))
+				o.draw_texture_rect(SolderLook.tex("m_dull" if i % 3 else "m_shiny"), Rect2(_sp(d.bp) - z * 0.5, z), false)
+		if _bubbles > 0.0 or _notes.has("CS_NOTE_HOT"):
+			for k in 6:
+				o.draw_circle(fr.get_center() + Vector2(fr.size.x * 0.56, 0) + Vector2.from_angle(k * 1.9) * (6.0 + k * 5.0), 26 - k * 2, Color(0.16, 0.08, 0.02, 0.2))
+		if _chip_on:
+			_draw_chip(o, _sp(_chip_pos) + Vector2(0, -_lift * 260.0), sc * (1.0 + _lift * 0.15), _chip_rot, _lift > 0.0 or _drag_chip or _chip_pos != FOOT)
+	if st == "place":
+		var pulse := 0.5 + 0.5 * sin(_t * 6.0)
+		o.draw_rect(fr.grow(6 + pulse * 4), Color(UI.GOLD, 0.8), false, 3)
+		o.draw_arc(fr.position + Vector2(fr.size.x + 10 * sc, -10 * sc), 20 * sc + pulse * 6, 0, TAU, 32, UI.GOLD, 3, true)
+	var k := size.x / 720.0
+	if _drag_chip or st == "lift" and _lift > 0.0:
+		var at := _sp(_chip_pos) + Vector2(0, -_lift * 260.0)
+		o.draw_set_transform(at, 0.0, Vector2(k, k))
+		SolderLook.tool(o, "t_vac", Vector2.ZERO, 0.6)
+	elif _hang < 1.0:
+		o.draw_set_transform(_hang_at, 0.0, Vector2(k, k))
+		var p := Vector2(70, -90) * _hang * _hang
+		if _hang_tool == "t_air" and _down:
+			for q in 3:
+				var f := fmod(_t * 1.8 + q * 0.333, 1.0)
+				o.draw_arc(p, 18 + f * 110, 0, TAU, 36, Color(1.0, 0.62, 0.35, 0.32 * (1.0 - f)), 6.0 * (1.0 - f) + 1.0, true)
+		SolderLook.tool(o, _hang_tool, p, (0.8 if _hang_tool == "t_air" else 0.0) + _hang, 1.0 - _hang)
+	o.draw_set_transform(Vector2.ZERO)
+
+
 func _draw_over() -> void:
 	if _area.size == Vector2.ZERO:
 		return
 	var o := _over
-	var st := _stage()
-	var sc := _sc()
-	# the bottom heater glows under the board
-	if _base > 30.0:
-		o.draw_rect(_area, Color(1.0, 0.35, 0.1, clampf((_base - 30.0) / 400.0, 0.0, 0.3)))
-	# footprint: pads, silkscreen corners, pin-1 triangle
-	var fr := Rect2(_sp(FOOT - Vector2(88, 88)), Vector2(176, 176) * sc)
-	if not _chip_on or st in ["place", "lift", "clean", "reball", "melt_balls"]:
-		o.draw_rect(fr, Color(0.1, 0.1, 0.11))
-		for y in 14:
-			for x in 14:
-				var p := fr.position + Vector2((x + 0.5) / 14.0, (y + 0.5) / 14.0) * fr.size
-				o.draw_circle(p, 4.2 * sc, Color(0.85, 0.62, 0.3))
-		for d in _blobs:
-			if d.a > 0.0:
-				o.draw_circle(_sp(d.bp), 9.0 * sc * d.a + 2, Color(0.78, 0.78, 0.8, 0.95))
-				o.draw_circle(_sp(d.bp) - Vector2(2, 2), 3.0 * sc * d.a, Color(1, 1, 1, 0.8))
-	for c in [fr.position, Vector2(fr.end.x, fr.position.y), fr.end, Vector2(fr.position.x, fr.end.y)]:
-		var dx: float = 1.0 if c.x < fr.get_center().x else -1.0
-		var dy: float = 1.0 if c.y < fr.get_center().y else -1.0
-		var cc: Vector2 = c + Vector2(-dx, -dy) * 8
-		o.draw_line(cc, cc + Vector2(dx * 30, 0), Color(1, 1, 1, 0.8), 3)
-		o.draw_line(cc, cc + Vector2(0, dy * 30), Color(1, 1, 1, 0.8), 3)
-	if _bubbles > 0.0 or _notes.has("CS_NOTE_HOT"):
-		o.draw_circle(fr.get_center() + Vector2(fr.size.x * 0.6, 0), 30, Color(0.35, 0.22, 0.08, 0.35))
-	# the chip
-	if st == "reball" or st == "melt_balls":
-		_draw_reball(o)
-	elif _chip_on:
-		var cp := _sp(_chip_pos) + Vector2(0, -_lift * 260.0 - _sink * -2.0)
-		_draw_chip(o, cp, sc * (1.0 + _lift * 0.15), _chip_rot)
-		if st == "lift" or _lift > 0.0:
-			o.draw_line(cp + Vector2(0, -10), cp + Vector2(0, -260), Color(0.2, 0.2, 0.22), 14)
-			o.draw_circle(cp, 16, Color(0.9, 0.3, 0.2))
-	# hot air nozzle
-	if _heating() or st == "preheat" and _down:
-		var p := _pos
-		if st != "preheat":
-			o.draw_colored_polygon(PackedVector2Array([p + Vector2(-22, -120), p + Vector2(22, -120), p + Vector2(10, -40), p + Vector2(-10, -40)]), Color(0.7, 0.72, 0.75))
-			o.draw_rect(Rect2(p + Vector2(-28, -210), Vector2(56, 92)), Color(0.15, 0.15, 0.17))
-			for k in 4:
-				var ph := fmod(_t * 3.0 + k * 0.25, 1.0)
-				o.draw_arc(p + Vector2(0, -40 + ph * 50), 12 + ph * 40, 0.3, PI - 0.3, 12, Color(1.0, 0.6, 0.3, 0.5 * (1.0 - ph)), 3)
-	if st == "clean" and _down:
-		o.draw_rect(Rect2(_pos - Vector2(26, 10), Vector2(52, 20)), Color(0.85, 0.55, 0.25))
-		for k in 6:
-			o.draw_line(_pos + Vector2(-24 + k * 9, -10), _pos + Vector2(-20 + k * 9, 10), Color(0.6, 0.35, 0.15), 2)
-		o.draw_line(_pos + Vector2(0, -10), _pos + Vector2(40, -120), Color(0.25, 0.25, 0.27), 12)
-	# pin-1 mark on the board: a white triangle in the top-right corner of the footprint
-	var key := fr.position + Vector2(fr.size.x, 0) + Vector2(14, -14)
-	o.draw_colored_polygon(PackedVector2Array([key, key + Vector2(-34, 0), key + Vector2(0, 34)]), Color.WHITE)
-	o.draw_string(UI.font_title, key + Vector2(-10, -6), "1", HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Color.WHITE)
-	if st == "place":
-		var pulse := 0.5 + 0.5 * sin(_t * 6.0)
-		o.draw_rect(fr.grow(6 + pulse * 4), Color(UI.GOLD, 0.8), false, 3)
-		o.draw_arc(key + Vector2(-11, 11), 26 + pulse * 6, 0, TAU, 24, UI.GOLD, 3)
 	_draw_gauge(o)
 	if _check_t >= 0.0:
 		var ok := _mistakes < 3
@@ -430,49 +485,38 @@ func _draw_over() -> void:
 			y += 26.0
 
 
-func _draw_chip(o: Control, c: Vector2, sc: float, rot: int) -> void:
-	var half := 88.0 * sc
-	o.draw_rect(Rect2(c - Vector2(half, half) + Vector2(6, 8), Vector2(half, half) * 2), Color(0, 0, 0, 0.4))
-	o.draw_rect(Rect2(c - Vector2(half, half), Vector2(half, half) * 2), Color(0.16, 0.28, 0.18))
-	for k in 24:
-		var a := float(k) / 24.0
-		var p: Vector2
-		match k % 4:
-			0: p = c + Vector2(-half + 2 * half * a, -half + 10 * sc)
-			1: p = c + Vector2(half - 10 * sc, -half + 2 * half * a)
-			2: p = c + Vector2(-half + 2 * half * a, half - 10 * sc)
-			_: p = c + Vector2(-half + 10 * sc, -half + 2 * half * a)
-		o.draw_rect(Rect2(p - Vector2(4, 2) * sc, Vector2(8, 4) * sc), Color(0.62, 0.5, 0.36))
-	var d := 55.0 * sc
-	var glow := clampf((_temp - 150.0) / 120.0, 0.0, 1.0) if _chip_on else 0.0
-	o.draw_rect(Rect2(c - Vector2(d, d), Vector2(d, d) * 2), Color(0.5, 0.52, 0.58).lerp(Color(0.9, 0.55, 0.3), glow * 0.5))
-	o.draw_line(c + Vector2(-d + 6, -d + 6), c + Vector2(d * 0.3, -d + 6), Color(1, 1, 1, 0.35), 3)
-	if not _chip_new:
-		# the dead core: a dark burn spot
-		o.draw_circle(c + Vector2(d * 0.3, d * 0.2), 12 * sc, Color(0.12, 0.1, 0.08, 0.85))
-	# pin-1 key in one corner of the substrate
-	var corners := [Vector2(1, -1), Vector2(1, 1), Vector2(-1, 1), Vector2(-1, -1)]
-	var kc: Vector2 = c + corners[rot % 4] * (half - 14 * sc)
-	o.draw_circle(kc, 9 * sc, Color(1, 1, 1, 0.95))
+func _draw_chip(o: Control, c: Vector2, sc: float, rot: int, up: bool) -> void:
+	var half := 96.0 * sc          # the picture is 16 baked units wide
+	var r := Rect2(-half, -half, half * 2.0, half * 2.0)
+	var t := SolderLook.tex("p_core" if _chip_new else "p_core_dead")
+	var a := rot * PI * 0.5
+	for q in ([[16.0, 0.13], [24.0, 0.12], [32.0, 0.10], [40.0, 0.08]] if up else [[4.0, 0.4], [8.0, 0.15]]):
+		o.draw_set_transform(c + Vector2(0.55, 1.0) * float(q[0]), a)
+		o.draw_texture_rect(t, r, false, Color(0, 0, 0, q[1]))
+	o.draw_set_transform(c, a)
+	var glow := clampf((_temp - 150.0) / 120.0, 0.0, 1.0) if not _chip_new or _stage() != "place" else 0.0
+	o.draw_texture_rect(t, r, false, Color.WHITE.lerp(Color(1.0, 0.76, 0.6), glow * 0.7))
+	o.draw_set_transform(Vector2.ZERO)
 	if _stage() == "place":
 		# green ring when the key sits in the right corner, red when the chip still needs turning
-		o.draw_arc(kc, 15 * sc + 4.0 * sin(_t * 6.0), 0, TAU, 24, UI.GREEN if rot % 4 == 0 else UI.DANGER, 4)
+		var kc: Vector2 = c + Vector2(78, -78).rotated(a) * sc
+		o.draw_arc(kc, 13 * sc + 4.0 * sin(_t * 6.0), 0, TAU, 32, UI.GREEN if rot % 4 == 0 else UI.DANGER, 4, true)
 
 
 func _draw_reball(o: Control) -> void:
 	var r := _reball_rect()
-	o.draw_rect(r.grow(16), Color(0.16, 0.28, 0.18))
-	o.draw_rect(r.grow(30), Color(0.7, 0.72, 0.76, 0.35), false, 20)
-	var rad: float = r.size.x / 12.0 * 0.32
+	o.draw_rect(_area, Color(0, 0, 0, 0.6))
+	var z := r.size * 20.0 / 14.4       # the plate is wider than its field of holes
+	o.draw_texture_rect(SolderLook.tex("p_stencil"), Rect2(r.get_center() - z * 0.5, z), false)
+	var rad: float = r.size.x / 14.4 * 0.36
 	for bl in _balls:
-		var p: Vector2 = r.position + bl.p * r.size
-		o.draw_circle(p, rad + 2, Color(0.55, 0.57, 0.6))
-		o.draw_circle(p, rad, Color(0.08, 0.08, 0.09))
-		if bl.on:
-			var col := Color(0.62, 0.63, 0.66).lerp(Color(0.92, 0.93, 0.96), _shiny)
-			o.draw_circle(p, rad * 0.95, col)
-			o.draw_circle(p - Vector2(rad * 0.3, rad * 0.3), rad * 0.3, Color(1, 1, 1, 0.4 + 0.5 * _shiny))
-	o.draw_string(UI.font_bold, r.position + Vector2(0, -36), tr("CS_STENCIL"), HORIZONTAL_ALIGNMENT_LEFT, -1, 17, Color(1, 1, 1, 0.75))
+		if not bl.on:
+			continue
+		var b := Rect2(r.position + bl.p * r.size - Vector2(rad, rad), Vector2(rad, rad) * 2.0)
+		o.draw_texture_rect(SolderLook.tex("m_dull"), b, false, Color(1, 1, 1, 1.0 - _shiny))
+		o.draw_texture_rect(SolderLook.tex("m_shiny"), b, false, Color(1, 1, 1, _shiny))
+	var s := tr("CS_STENCIL")
+	o.draw_string(UI.font_bold, Vector2(_area.position.x + 20, _area.position.y + 40), s, HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Color(1, 1, 1, 0.8))
 
 
 func _draw_gauge(o: Control) -> void:

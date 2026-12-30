@@ -7,12 +7,12 @@ extends "res://scripts/pcb.gd".Bench
 ## Three mistakes ruin the board. Without the "solder"/"bga" skill the hand shakes and the margins are tighter.
 
 const TOOLS := {
-	"caps": ["iron", "wire", "flux", "wick", "tweezers", "air"],
+	"caps": ["iron", "wire", "flux", "wick", "pump", "tweezers", "air"],
 	"smd": ["iron", "wire", "flux", "wick", "tweezers", "air"],
-	"conn": ["iron", "wire", "flux", "wick", "tweezers", "air", "flip"],
+	"conn": ["iron", "wire", "flux", "wick", "pump", "tweezers", "air", "flip"],
 	"bga": ["iron", "wire", "flux", "wick", "tweezers", "air", "heater"]}
 const TOOL_ICON := {"iron": "flame", "wire": "cable", "flux": "droplet", "wick": "eraser", "tweezers": "hand", "air": "wind",
-	"flip": "refresh-cw", "heater": "thermometer-sun"}
+	"pump": "wind", "flip": "refresh-cw", "heater": "thermometer-sun"}
 const O := Vector2(0, -70)
 const TRAY := 310.0
 const MELT := 217.0
@@ -60,6 +60,16 @@ var _pop := 0.0              # flash of a short or a blown capacitor
 var _temp_l: Label
 var _tool_l: Label
 var _hint := ""
+var _look: SolderLook        # the microscope picture
+var _look_b: SolderLook      # the solder side of the connector
+var _smoke: ColorRect
+var _fume := 0.0
+var _fume_at := Vector2.ZERO
+var _hang := 1.0             # the tool in the air: 0 on the board, 1 gone
+var _hang_at := Vector2.ZERO
+var _hang_tool := ""
+var _kick := 0.0             # the sucker's recoil
+var _before := {}            # the state for the "before" picture
 
 
 func _setup() -> void:
@@ -111,13 +121,108 @@ func _setup() -> void:
 			for k in 12:
 				ps.append(Vector2(-78 + (k % 4) * 52, -52 + (k / 4) * 52))
 			_joints(ps, 17)
-	# the part itself is drawn by this minigame, live
 	el["hide"] = true
+	# the part's flat board stays only for its geometry; the player looks through the microscope
+	_board.visible = false
+	_look = SolderLook.new()
+	_look.bg = {"cap": "bg_caps", "fuse": "bg_fuse", "fet": "bg_fet", "conn": "bg_conn", "chip": "bg_bga"}[_shape]
+	_clip.add_child(_look)
+	if _shape == "conn":
+		_look_b = SolderLook.new()
+		_look_b.bg = "bg_back"
+		_look_b.shape = "pins"
+		_clip.add_child(_look_b)
+	_smoke = SolderLook.smoke_node(_cv)
+	_before = _state()
+
+
+func _layout() -> void:
+	super()
+	# tools stay inside the picture
+	_cv.position = _area.position
+	_cv.size = _area.size
+	_cv.clip_contents = true
+	for l in [_look, _look_b]:
+		if l != null:
+			l.place(_c - _area.position, _k, Rect2(Vector2.ZERO, _area.size))
+	_sync()
+
+
+## Everything the picture needs, as a copy.
+func _state() -> Dictionary:
+	return {"joints": _j.duplicate(true), "part": _part_now(), "shape": _shape, "bg": _look.bg}
+
+
+func _part_name(fresh: bool) -> String:
+	var n: String = {"cap": "p_cap", "fuse": "p_fuse", "fet": "p_fet", "conn": "p_conn", "chip": "p_chip"}[_shape]
+	if fresh:
+		return n
+	if _shape == "chip":
+		return n
+	# a job from the shelf (practice) has no real fault, the old part looks just old
+	return n + "_bad" if _shape != "cap" or str(_setup_args[3]) != "" else n + "_old"
+
+
+func _part_now() -> Dictionary:
+	if not _on_board and not _placed:
+		return {}
+	var glow := clampf((_temp - 120.0) / 120.0, 0.0, 1.0) * (0.0 if _shape == "cap" else 0.55)
+	var sk := _skew if _placed and _shape != "cap" else 0.0
+	return {"name": _part_name(_placed), "label": _placed_txt if _placed else (_need if _shape != "chip" else "D8BZC"),
+		"at": _part + Vector2(5.0 * sin(_t * 40.0) * _wob, 0) + Vector2(16, -11) * sk, "rot": _placed_rot if _placed else 0,
+		"tilt": 0.13 * sk, "z": 1.08 if _part.length() > 40.0 else 1.0, "up": 1.0 if _part.length() > 40.0 else 0.0, "glow": glow}
+
+
+func _sync() -> void:
+	_look.visible = not _back
+	if not _back:
+		_look.joints = _j
+		_look.shape = _shape
+		_look.part = _part_now()
+		_look.warm = clampf((_base - 40.0) / 130.0, 0.0, 1.0)
+		_look.clock = _t
+		_look.sync()
+	if _look_b != null:
+		_look_b.visible = _back
+		if _back:
+			var a := []
+			for x in _pins:
+				a.append({"p": x.p, "r": 37.0, "amt": x.a, "flux": x.flux, "dull": not x.flux, "soft": 1.0 if _down and x.p.distance_to(tip()) < 45.0 and _tool in ["iron", "wire"] else 0.0, "tin": x.a > 0.02})
+			_look_b.joints = a
+			_look_b.bridges = _bridges.map(func(z): return {"p": _bridge_pos(z), "s": z.s})
+			_look_b.clock = _t
+			_look_b.sync()
+
+
+func _view(title: String, bad: bool, burnt: bool) -> Control:
+	var v := UI.vbox(6)
+	var clip := Control.new()
+	clip.clip_contents = true
+	clip.custom_minimum_size = Vector2(270, 220)
+	v.add_child(clip)
+	var st: Dictionary = _before if bad else _state()
+	var l := SolderLook.new()
+	l.bg = st.bg
+	l.shape = st.shape
+	l.joints = st.joints
+	l.part = st.part
+	for x in l.joints:
+		x.soft = 0.0
+		x.heat = 25.0
+		if burnt:
+			x["char"] = 1.0
+	clip.add_child(l)
+	var k := 270.0 / 440.0
+	l.place(Vector2(135, 110) - SolderLook.O * k, k, Rect2(0, 0, 270, 220))
+	var t := UI.label(title, 19, UI.MUTED)
+	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	v.add_child(t)
+	return v
 
 
 func _joints(ps: Array, r: float) -> void:
 	for p in ps:
-		_j.append({"p": O + p, "r": r, "old": 0.8, "amt": 0.0, "heat": 25.0, "soft": 0.0, "flux": false, "dull": false, "burn": 0.0})
+		_j.append({"p": O + p, "r": r, "old": 0.8, "amt": 0.0, "heat": 25.0, "soft": 0.0, "flux": false, "dull": false, "burn": 0.0, "char": 0.0})
 
 
 func _make_tray(opts: Array, rot_step: int) -> void:
@@ -152,13 +257,16 @@ func _enter(_s: String) -> void:
 	top.add_child(_temp_l)
 	top.add_child(UI.icon_button("chevron-up", func(): _dial(20), UI.CARD2, 72))
 	top.add_child(UI.button(tr("RP_CHECK"), _check, UI.GREEN, 72, 22, "zap"))
-	var row := UI.hbox(8)
+	var row := UI.hbox(8 if TOOLS[mode].size() < 8 else 4)
 	v.add_child(row)
 	for t in TOOLS[mode]:
 		var id: String = t
 		var b := UI.button("", func(): _take(id), UI.CARD2, 84, 26, TOOL_ICON[id])
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		b.set_meta("tool", id)
+		if ResourceLoader.exists("res://art/solder/i_%s.webp" % id):
+			b.icon = load("res://art/solder/i_%s.webp" % id)
+			b.add_theme_constant_override("icon_max_width", 62 if TOOLS[mode].size() < 8 else 44)
 		row.add_child(b)
 	_take("tweezers")
 
@@ -178,6 +286,9 @@ func _take(id: String) -> void:
 		if b.has_meta("tool"):
 			var m: String = b.get_meta("tool")
 			UI.color_button(b, UI.ACCENT if m == _tool or (m == "heater" and _heater) or (m == "flip" and _back) else UI.CARD2)
+			if m not in ["heater", "flip"]:
+				for c in ["icon_normal_color", "icon_hover_color", "icon_pressed_color", "icon_focus_color"]:
+					b.add_theme_color_override(c, Color.WHITE)
 	_dial(0)
 
 
@@ -206,6 +317,9 @@ func _press(p: Vector2) -> void:
 	_dist = 0.0
 	_held = false
 	_drag_i = -1
+	if _tool == "pump":
+		_suck(p)
+		return
 	if _tool != "tweezers" or _back:
 		return
 	for i in _tray.size():
@@ -216,6 +330,34 @@ func _press(p: Vector2) -> void:
 	if (_on_board or _placed) and p.distance_to(O) < 180.0:
 		_held = true
 		Sfx.play_pitch("click", 0.8)
+
+
+## The solder sucker takes a molten joint in one pop; it does nothing to a cold one.
+func _suck(p: Vector2) -> void:
+	_kick = 1.0
+	Sfx.play_pitch("pop", 0.7)
+	Sfx.vibrate(35)
+	if _back:
+		for z in _bridges:
+			if p.distance_to(_bridge_pos(z)) < 60.0:
+				z.s = 0.0
+				burst(_bridge_pos(z))
+		_bridges = _bridges.filter(func(z): return z.s > 0.1)
+		return
+	if (_on_board or _placed) and _shape in ["chip", "conn"]:
+		return
+	var i := _near_joint(p, 62.0)
+	if i < 0 or maxf(_j[i].old, _j[i].amt) < 0.05:
+		return
+	var x: Dictionary = _j[i]
+	if x.soft <= 0.0:
+		warn("RP_E_PUMP", false)
+		return
+	x.old = 0.0 if x.old < 0.4 or x.flux else 0.12
+	x.amt = 0.0
+	x.dull = false
+	x.soft = 0.0
+	burst(x.p)
 
 
 func _drag(a: Vector2, b: Vector2) -> void:
@@ -344,10 +486,47 @@ func _tick(d: float) -> void:
 			x.heat = maxf(_base, float(x.heat) - d * 90.0)
 			x.burn = maxf(0.0, float(x.burn) - d * 0.05)
 	_air(p, d)
+	_fx(p, d)
+	_sync()
 	var h := _advice()
 	if h != _hint:
 		_hint = h
 		say(tr(h).format({"v": _need}))
+
+
+## Smoke, and the tool that is put away when the finger leaves.
+func _fx(p: Vector2, d: float) -> void:
+	_kick = maxf(0.0, _kick - d * 5.0)
+	if _down and _tool != "tweezers":
+		_hang = maxf(0.0, _hang - d * 9.0)
+		_hang_at = p
+		_hang_tool = _tool
+	else:
+		_hang = minf(1.0, _hang + d * 3.2)
+	var want := 0.0
+	if _down and _act >= 0:
+		var x: Dictionary = _j[_act]
+		want = clampf((float(x.heat) - 130.0) / 180.0, 0.0, 1.0) * (1.0 if x.flux or _tool == "wire" else 0.45)
+		_fume_at = x.p
+	elif _down and _back and _tool in ["wire", "iron", "wick"]:
+		want = 0.7
+		_fume_at = p
+	elif _down and _tool == "wick" and _near_joint(p, 80.0) >= 0:
+		want = 0.8
+		_fume_at = p
+	elif _temp > 150.0 and not _back:
+		want = clampf((_temp - 150.0) / 80.0, 0.0, 0.9) * (1.0 if _j.any(func(x): return x.flux) else 0.35)
+		_fume_at = O + Vector2(0, -_hsize.y * 0.4)
+	_fume = move_toward(_fume, want, d * (1.6 if want > _fume else 0.7))
+	_smoke.visible = _fume > 0.01
+	var big := 1.5 if _tool == "air" or _temp > 150.0 else 1.0
+	var sz := Vector2(300 * big, 430)
+	_smoke.position = _c - _cv.position + (_fume_at - Vector2(sz.x * 0.5, sz.y - 8)) * _k
+	_smoke.size = sz * _k
+	var m: ShaderMaterial = _smoke.material
+	m.set_shader_parameter("amount", _fume)
+	m.set_shader_parameter("clock", _t)
+	m.set_shader_parameter("wide", 0.03 if big == 1.0 else 0.2)
 
 
 func _buzz(d: float, snd: String, pitch: float) -> void:
@@ -369,6 +548,7 @@ func _iron(x: Dictionary, d: float) -> void:
 		x.burn += d * 0.14      # even a good temperature does not like a minute on one pad
 	if x.burn > 1.1:
 		x.burn = 0.0
+		x["char"] = minf(1.0, float(x.char) + 0.55)
 		x.heat = 25.0
 		_down = false
 		warn("RP_E_BURN")
@@ -411,6 +591,7 @@ func _wick(a: Vector2, b: Vector2, amount: float) -> void:
 				x.burn += amount * 1.6
 				if x.burn > 1.1:
 					x.burn = 0.0
+					x["char"] = minf(1.0, float(x.char) + 0.55)
 					warn("RP_E_BURN")
 	if hit:
 		_buzz(0.016, "hiss", 1.4)
@@ -613,48 +794,49 @@ func _paint(o: Control) -> void:
 
 
 func _paint_top(o: Control) -> void:
-	_paint_place(o)
 	var p := tip()
-	var glow := clampf((_temp - 120.0) / 120.0, 0.0, 1.0)
-	var here := O + _part + Vector2(5.0 * sin(_t * 40.0) * _wob, 0)
-	var lift := 1.08 if _part.length() > 40.0 else 1.0
-	if _on_board:
-		_paint_part(o, here, lift, 0, false, _need, glow)
-	elif _placed:
-		_paint_part(o, here + (Vector2(16, -11) * _skew if _shape != "cap" else Vector2.ZERO), lift, _placed_rot, true, _placed_txt, glow, 0.13 * _skew if _shape != "cap" else 0.0)
-	if _shape in ["cap", "fuse", "fet"] and (_on_board or _placed) and _part.length() < 40.0:
-		for x in _j:
-			_paint_joint(o, x)
 	_paint_tray(o)
-	var hint := _hint
 	if tips() and not _down:
-		_paint_tips(o, hint)
+		_paint_tips(o, _hint)
 	if _held:
-		t_tweezers(o, here, minf(_hsize.x, 120.0))
-	if not _down:
-		return
-	match _tool:
-		"iron", "wire":
-			if _act >= 0:
-				smoke(o, p)
-				var x: Dictionary = _j[_act]
-				gauge(o, Vector2(278, -250), 300, float(x.heat) / 480.0, 300.0 / 480.0, 400.0 / 480.0, "%d°" % int(x.heat), 410.0 / 480.0)
-				if _tool == "wire" and _shape != "chip":
-					o.draw_line(x.p + Vector2(-10, 4), x.p + Vector2(-170, -150), Color(0.8, 0.82, 0.86), 8)
-					gauge(o, Vector2(-318, -250), 300, float(x.amt) / 1.4, 0.55 / 1.4, 1.0 / 1.4, "%d%%" % int(float(x.amt) * 125.0), 1.25 / 1.4)
-			t_iron(o, p)
-		"flux":
-			t_pen(o, p, UI.GOLD)
-		"wick":
-			t_braid(o, p)
-		"air":
-			if _spot > 0.05:
-				o.draw_circle(p, 70, Color(1.0, 0.12, 0.02, 0.5 * _spot))
-			t_air(o, p)
-			if _temp > 150.0:
-				smoke(o, O)
-	if _tool == "air" or _temp > 60.0:
+		var gap := {"cap": 96.0, "fuse": 60.0, "fet": 66.0, "conn": 100.0, "chip": 112.0}
+		SolderLook.tweezers(o, O + _part, gap[_shape], 0.8 if _part.length() > 40.0 else 0.0)
+	_paint_tool(o)
+	if _down and _act >= 0:
+		var x: Dictionary = _j[_act]
+		gauge(o, Vector2(278, -250), 300, float(x.heat) / 480.0, 300.0 / 480.0, 400.0 / 480.0, "%d°" % int(x.heat), 410.0 / 480.0)
+		if _tool == "wire" and _shape != "chip":
+			gauge(o, Vector2(-318, -250), 300, float(x.amt) / 1.4, 0.55 / 1.4, 1.0 / 1.4, "%d%%" % int(float(x.amt) * 125.0), 1.25 / 1.4)
+	elif _tool == "air" and (_down or _temp > 60.0) or _temp > 60.0 and not (_down and _tool in ["iron", "wire"]):
 		gauge(o, Vector2(278, -250), 300, _temp / 300.0, MELT / 300.0, 262.0 / 300.0, "%d°" % int(_temp), 268.0 / 300.0)
+
+
+## The tool in the hand; when the finger lifts it rises and fades.
+func _paint_tool(o: Control) -> void:
+	if _hang >= 1.0:
+		return
+	var a := 1.0 - _hang
+	var p := _hang_at + Vector2(70, -90) * _hang * _hang
+	match _hang_tool:
+		"iron", "wire":
+			if _hang_tool == "wire" and _shape != "chip":
+				var w := p
+				if _act >= 0:
+					w = _j[_act].p + Vector2(-14, -8)
+				# the wire creeps into the joint
+				SolderLook.tool(o, "t_wire", w + Vector2(-0.8, -0.6) * (10.0 * (1.0 - fmod(_t * 1.6, 1.0)) if _down else 60.0 * _hang), _hang, a)
+			SolderLook.tool(o, "t_iron", p, _hang, a)
+		"flux": SolderLook.tool(o, "t_pen", p, _hang, a)
+		"wick": SolderLook.tool(o, "t_braid", p, _hang, a)
+		"pump": SolderLook.tool(o, "t_pump", p + Vector2(10, -13) * _kick, _hang, a)
+		"air":
+			if _down:
+				if _spot > 0.05:
+					o.draw_circle(p, 70, Color(1.0, 0.12, 0.02, 0.5 * _spot))
+				for k in 3:
+					var f := fmod(_t * 1.8 + k * 0.333, 1.0)
+					o.draw_arc(p, 14 + f * 78, 0, TAU, 32, Color(1.0, 0.62, 0.35, 0.32 * (1.0 - f)), 5.0 * (1.0 - f) + 1.0, true)
+			SolderLook.tool(o, "t_air", p, 0.8 + _hang, a)
 
 
 func _paint_tips(o: Control, hint: String) -> void:
@@ -679,153 +861,37 @@ func _paint_tips(o: Control, hint: String) -> void:
 		"RP_PICK_CAP", "RP_PICK_PART", "RP_PICK_CONN", "RP_PICK_CHIP": ring(o, O, maxf(_hsize.x, _hsize.y) + 24.0)
 
 
-## Bare footprint under the part: silkscreen, pads, leftovers of solder.
-func _paint_place(o: Control) -> void:
-	var green: Color = _board.pcb_col
-	var h := _hsize + Vector2(24, 24)
-	rr(o, Rect2(O - h - (Vector2(60, 0) if _shape in ["cap", "fuse"] else Vector2.ZERO), h * 2 + (Vector2(120, 0) if _shape in ["cap", "fuse"] else Vector2.ZERO)), green.darkened(0.12), 14)
-	var silk: Color = Color(0.94, 0.94, 0.9, 0.85)
-	match _shape:
-		"cap":
-			o.draw_arc(O, _hsize.x + 6, 0, TAU, 48, silk, 4)
-			# the filled half marks the minus side
-			for k in 7:
-				var x := 20.0 + k * 12.0
-				var y := sqrt(maxf(0.0, 95.0 * 95.0 - x * x))
-				o.draw_line(O + Vector2(x, -y), O + Vector2(x, y), Color(silk, 0.5), 5)
-			txt(o, O + Vector2(-128, -72), "+", 50, silk)
-			txt(o, O + Vector2(128, -72), "–", 50, silk)
-		"chip", "conn":
-			o.draw_rect(Rect2(O - _hsize - Vector2(8, 8), _hsize * 2 + Vector2(16, 16)), silk, false, 4)
-			if _shape == "chip":
-				var c := O - _hsize - Vector2(16, 16)
-				o.draw_colored_polygon(PackedVector2Array([c, c + Vector2(34, 0), c + Vector2(0, 34)]), silk)
-		_:
-			txt(o, O + Vector2(0, -_hsize.y - 78), ("Q3  " if _shape == "fet" else "F1  ") + _need, 28, silk)
-	if (_on_board or _placed) and _shape in ["chip", "conn"] and _part.length() < 40.0:
-		if _j[0].flux:
-			rr(o, Rect2(O - _hsize - Vector2(14, 14), _hsize * 2 + Vector2(28, 28)), Color(0.95, 0.72, 0.25, 0.4), 14)
-		return
-	for j in _j:
-		joint(o, j.p, j.r, j.old, 0.9 if j.soft > 0.0 else 0.2, clampf((float(j.heat) - 60.0) / 300.0, 0.0, 1.0))
-		if j.flux:
-			o.draw_circle(j.p, float(j.r) * 1.2, Color(0.95, 0.72, 0.25, 0.22))
-		if j.amt > 0.0 and not _placed:
-			o.draw_circle(j.p, float(j.r) * 0.75, Color(0.6, 0.62, 0.66))
-			o.draw_circle(j.p - Vector2(6, 6), float(j.r) * 0.25, Color(0.8, 0.82, 0.85))
-
-
-func _paint_joint(o: Control, j: Dictionary) -> void:
-	var heat := clampf((float(j.heat) - 60.0) / 300.0, 0.0, 1.0)
-	var shine := 1.0 if j.soft > 0.0 else (0.12 if j.dull or _on_board else 0.7)
-	joint(o, j.p, j.r, maxf(j.old, j.amt), shine, heat)
-	if j.flux:
-		o.draw_circle(j.p, float(j.r) * 1.25, Color(0.95, 0.72, 0.25, 0.18))
-	# the lead of the part runs into the joint
-	if _shape == "cap":
-		var dir: float = -signf(j.p.x)
-		o.draw_line(j.p + Vector2(dir * 40, 0), j.p, Color(0.8, 0.82, 0.86), 13)
-
-
-func _paint_part(o: Control, c: Vector2, z: float, rot: int, fresh: bool, label: String, glow := 0.0, tilt := 0.0) -> void:
-	var tf := Transform2D(rot * PI * 0.5 + tilt, Vector2(_k, _k) * z, 0.0, _c + c * _k)
-	o.draw_set_transform_matrix(tf)
-	var h := _hsize
-	if _shape == "cap":
-		o.draw_circle(Vector2(6, 9), h.x, Color(0, 0, 0, 0.4))
-	else:
-		rr(o, Rect2(-h + Vector2(6, 9), h * 2), Color(0, 0, 0, 0.4), 10)
-	match _shape:
-		"cap":
-			o.draw_circle(Vector2.ZERO, h.x, Color("23262c") if fresh else Color("2b3654"))
-			# stripe on the minus side
-			o.draw_arc(Vector2.ZERO, h.x * 0.91, -0.5, 0.5, 14, Color(0.9, 0.92, 0.95), h.x * 0.17)
-			o.draw_circle(Vector2.ZERO, h.x * 0.8, Color(0.6, 0.62, 0.66))
-			o.draw_circle(Vector2(-3, -3), h.x * 0.76, Color(0.74, 0.76, 0.8))
-			var cross := Color(0.42, 0.44, 0.48)
-			if not fresh:
-				o.draw_circle(Vector2(-2, -2), h.x * 0.6, Color(0.83, 0.85, 0.88))
-				o.draw_circle(Vector2(-18, -22), h.x * 0.3, Color(1, 1, 1, 0.4))
-				if _setup_args[3] != "":
-					for k in 9:
-						o.draw_circle(Vector2.from_angle(k * 0.7) * (24.0 + (k % 3) * 13.0), 13 - k % 4, Color(0.45, 0.28, 0.1, 0.85))
-					cross = Color(0.16, 0.1, 0.05)
-			for v in [Vector2(1, 0), Vector2(0, 1)]:
-				o.draw_line(-v * h.x * 0.52, v * h.x * 0.52, cross, 5 if fresh else 9)
-			if rot != 2:
-				txt(o, Vector2(0, 46), label, 17, UI.INK)
-		"fuse":
-			rr(o, Rect2(-h, h * 2), Color(0.93, 0.92, 0.86) if fresh else Color(0.5, 0.44, 0.38), 8)
-			rr(o, Rect2(-h, Vector2(44, h.y * 2)), Color(0.8, 0.82, 0.85), 8)
-			rr(o, Rect2(Vector2(h.x - 44, -h.y), Vector2(44, h.y * 2)), Color(0.8, 0.82, 0.85), 8)
-			if not fresh:
-				o.draw_circle(Vector2(6, 0), 30, Color(0.08, 0.06, 0.05, 0.85))
-			else:
-				txt(o, Vector2.ZERO, label, 26, UI.INK)
-		"fet":
-			rr(o, Rect2(-h.x * 0.8, -h.y - 26, h.x * 1.6, 44), Color(0.78, 0.8, 0.83), 6)
-			for x in [-42.0, 42.0]:
-				rr(o, Rect2(x - 11, h.y - 6, 22, 34), Color(0.78, 0.8, 0.83), 4)
-			rr(o, Rect2(-h, h * 2), Color("202428"), 8)
-			rr(o, Rect2(-h + Vector2(6, 6), Vector2(h.x * 2 - 12, 18)), Color(1, 1, 1, 0.08), 6)
-			if fresh or _setup_args[3] == "":
-				txt(o, Vector2.ZERO, label, 25, Color(0.8, 0.83, 0.86))
-			else:
-				o.draw_circle(Vector2(4, 6), 36, Color(0.3, 0.25, 0.2))
-				o.draw_circle(Vector2(4, 6), 22, Color(0.02, 0.02, 0.02))
-				o.draw_polyline(PackedVector2Array([Vector2(-50, -40), Vector2(-14, -12), Vector2(4, 6), Vector2(20, 34), Vector2(48, 52)]), Color(0.02, 0.02, 0.02), 6)
-		"conn":
-			rr(o, Rect2(-34, -h.y - 24, 68, 34), Color("2a2f34"), 6)
-			rr(o, Rect2(-h, h * 2), Color("15181b") if fresh else Color("33241a"), 10)
-			for k in 8:
-				var p := Vector2(-126 + (k % 4) * 84, -34 + (k / 4) * 68)
-				var cooked: bool = not fresh and k % 4 >= 2
-				rr(o, Rect2(p - Vector2(30, 25), Vector2(60, 50)), Color(0.02, 0.02, 0.02), 8, Color(0.3, 0.32, 0.35), 3)
-				rr(o, Rect2(p - Vector2(13, 13), Vector2(26, 26)), Color(0.28, 0.16, 0.08) if cooked else COPPER, 4)
-			if not fresh:
-				for k in 6:
-					o.draw_circle(Vector2(66 + k * 11, 10 + (k % 3) * 16), 40 - k * 3, Color(0.36, 0.18, 0.05, 0.4))
-		"chip":
-			rr(o, Rect2(-h, h * 2), Color("1b1e21"), 6)
-			rr(o, Rect2(-h + Vector2(5, 5), h * 2 - Vector2(10, 10)), Color("272b2f"), 5)
-			o.draw_circle(-h + Vector2(22, 22), 9, Color(0.95, 0.95, 0.92))
-			txt(o, Vector2(0, -10), label if label != "" else "D8BZC", 30, Color(0.75, 0.78, 0.8))
-			txt(o, Vector2(0, 28), "GDDR6", 20, Color(0.6, 0.63, 0.66))
-	if glow > 0.0 and _shape != "cap":
-		rr(o, Rect2(-h, h * 2), Color(1.0, 0.4, 0.1, 0.3 * glow), 8)
-	o.draw_set_transform(_c, 0.0, Vector2(_k, _k))
-
-
+## New parts wait in an antistatic tray.
 func _paint_tray(o: Control) -> void:
-	rr(o, Rect2(-335, TRAY - 105, 670, 210), Color(UI.DARK, 0.55), 22)
-	var z: float = minf(0.72, 90.0 / _hsize.x) if _tray.size() > 1 else 0.85
-	for i in _tray.size():
+	if _placed and _drag_i < 0:
+		return
+	rr(o, Rect2(-335, TRAY - 105, 670, 210), Color(0.055, 0.065, 0.07, 0.93), 26, Color(0.30, 0.34, 0.36), 2)
+	var n := _tray.size()
+	var z: float = ({"cap": 0.6, "fet": 0.66}[_shape] if _shape in ["cap", "fet"] else minf(0.8, 92.0 / _hsize.x)) if n > 1 else 0.95
+	for i in n:
 		var d: Dictionary = _tray[i]
+		var w := 210.0 if n > 1 else 420.0
+		rr(o, Rect2(d.home.x - w * 0.5, TRAY - 94, w, 188), Color(0.10, 0.118, 0.125), 18, Color(0.02, 0.025, 0.03), 3)
 		if i != _drag_i:
-			_paint_part(o, d.p + Vector2(0, -18), z, d.rot, true, d.txt)
+			_tray_part(o, d, d.p + Vector2(0, -18), z, 0.0)
 			pill(o, d.home + Vector2(0, 74), d.txt, 21)
 	if _drag_i >= 0:
 		var h: Dictionary = _tray[_drag_i]
-		_paint_part(o, h.p, 1.05, h.rot, true, h.txt)
-		t_tweezers(o, h.p, minf(_hsize.x, 120.0))
+		_tray_part(o, h, h.p, 1.05, 1.0)
+		SolderLook.tweezers(o, h.p, {"cap": 96.0, "fuse": 60.0, "fet": 66.0, "conn": 100.0, "chip": 112.0}[_shape], 0.8)
+
+
+func _tray_part(o: Control, d: Dictionary, at: Vector2, z: float, up: float) -> void:
+	SolderLook.draw_part(o, {"name": _part_name(true), "label": d.txt, "at": at, "rot": d.rot, "z": z, "up": up, "home": false}, _c - _cv.position, _k)
+	o.draw_set_transform(_c - _cv.position, 0.0, Vector2(_k, _k))
 
 
 ## The solder side of the board with the connector's pins.
 func _paint_back(o: Control) -> void:
-	rr(o, Rect2(-320, O.y - 250, 640, 500), Color("16201d"), 24, Color(0.35, 0.45, 0.4), 3)
-	for k in 6:
-		o.draw_line(Vector2(-300, O.y - 215 + k * 86), Vector2(300, O.y - 215 + k * 86), Color(1, 1, 1, 0.05), 14)
-	for br in _bridges:
-		if float(br.s) > 0.05:
-			var a: Vector2 = _pins[int(br.i)].p
-			o.draw_line(a, a + Vector2(110, 0), Color(0.86, 0.88, 0.92), 44.0 * float(br.s))
-			o.draw_line(a + Vector2(20, -8), a + Vector2(90, -8), Color(1, 1, 1, 0.6), 6)
-	for p in _pins:
-		joint(o, p.p, 36, p.a, 0.75 if p.flux else 0.3)
-		if p.flux:
-			o.draw_circle(p.p, 46, Color(0.95, 0.72, 0.25, 0.18))
-		if _placed:
-			o.draw_circle(p.p, 9, COPPER.darkened(0.3))
+	if _placed:
+		for p in _pins:
+			if p.a < 1.0:
+				rr(o, Rect2(p.p - Vector2(9, 9), Vector2(18, 18)), COPPER.lightened(0.15), 4, Color(0.25, 0.17, 0.06), 2)
 	if _hint == "RP_ROW":
 		for row in 2:
 			if _pins.slice(row * 4, row * 4 + 4).any(func(x): return x.a < 0.5):
@@ -834,13 +900,4 @@ func _paint_back(o: Control) -> void:
 	elif not _bridges.is_empty():
 		var at := _bridge_pos(_bridges[0])
 		show_drag(o, at + Vector2(0, -60), at + Vector2(0, 60))
-	if not _down:
-		return
-	var q := tip()
-	match _tool:
-		"iron", "wire":
-			smoke(o, q)
-			t_iron(o, q)
-		"wick": t_braid(o, q)
-		"flux": t_pen(o, q, UI.GOLD)
-		"air": t_air(o, q)
+	_paint_tool(o)

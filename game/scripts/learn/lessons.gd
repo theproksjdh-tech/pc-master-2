@@ -29,6 +29,8 @@ const LIST := [
 	{"id": "psu_service", "g": "care", "host": "WK_ARSEN", "len": 80, "mg": "psusvc", "mode": "psu_service", "part": "psu", "fault": "psu_fan", "pic": "psu", "lvl": 2, "book": "high_voltage"},
 	{"id": "cables", "g": "build", "host": "WK_NIKA", "len": 90, "skill": "cable_mgmt", "flow": "cables", "have": ["case", "mb", "cpu", "cool", "ram", "gpu", "psu", "sto"], "pic": "psu", "lvl": 3, "book": "airflow"},
 	{"id": "caps", "g": "solder", "host": "WK_SONYA", "len": 70, "skill": "solder", "mg": "solder", "mode": "caps", "pic": "mb", "lvl": 3, "book": "soldering"},
+	{"id": "smd", "g": "solder", "host": "WK_ARSEN", "len": 70, "skill": "solder", "mg": "solder", "mode": "smd", "part": "psu", "fault": "psu_fuse", "pic": "psu", "lvl": 4, "book": "soldering"},
+	{"id": "conn", "g": "solder", "host": "WK_ARSEN", "len": 80, "skill": "solder", "mg": "solder", "mode": "conn", "part": "gpu", "fault": "gpu_conn", "pic": "gpu", "lvl": 5, "book": "soldering"},
 	{"id": "flash", "g": "fix", "host": "WK_NIKA", "len": 30, "mg": "service", "mode": "flash", "pic": "mb", "lvl": 3, "book": "bios"},
 	{"id": "bga", "g": "solder", "host": "WK_SONYA", "len": 80, "skill": "bga", "mg": "solder", "mode": "bga", "pic": "gpu", "lvl": 5, "book": "soldering"},
 	{"id": "chip", "g": "solder", "host": "WK_SONYA", "len": 90, "skill": "chip_swap", "mg": "chipswap", "mode": "chip", "part": "gpu", "fault": "gpu_dead", "pic": "gpu", "lvl": 6, "book": "soldering"},

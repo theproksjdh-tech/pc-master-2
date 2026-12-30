@@ -202,7 +202,12 @@ func play(l: Dictionary) -> void:
 			g._skilled = true
 		match str(l.mg):
 			"service": await _service()
-			"solder": await _caps() if str(l.mode) == "caps" else await _bga()
+			"solder":
+				match str(l.mode):
+					"caps": await _caps()
+					"smd": await _smd()
+					"conn": await _conn()
+					_: await _bga()
 			"gpusvc": await _gpu()
 			"psusvc": await _psu()
 			"chipswap": await _chip()
@@ -375,6 +380,68 @@ func _caps() -> void:
 	for x in g._j:
 		await hold(g, _b(x.p), func(): return x.amt > 0.75, 5.0)
 	part = 0.9
+	await _power()
+
+
+## Flux, hot air, tweezers, wick: the old part is off and the pads are clean.
+func _air_off(rows: Array, half: float) -> void:
+	g._deg.iron = 360
+	await listen()
+	await _tool("flux")
+	for x in g._j:
+		if not x.flux:
+			await tap(g, _b(x.p))
+	part = 0.12
+	await _tool("air")
+	await _heat(360)
+	await listen()
+	await stir(g, _b(g.O), 55.0 * g._k, func(): return not ok() or g._free(), 16.0, 7.0)
+	part = 0.3
+	await _tool("tweezers")
+	await drag(g, _b(g.O), _b(g.O + Vector2(-190, 200)), 0.5)
+	await listen()
+	await _wick(rows, half)
+	part = 0.5
+
+
+func _smd() -> void:
+	await _air_off(g._j.map(func(x): return x.p), 44.0)
+	await _tool("wire")
+	await listen()
+	for x in g._j:
+		await hold(g, _b(x.p), func(): return not ok() or x.amt > 0.55, 4.0)
+	part = 0.65
+	await _new_part()
+	part = 0.75
+	await _tool("air")
+	await listen()
+	await stir(g, _b(g.O), 55.0 * g._k, func(): return not ok() or g._joined(), 16.0, 7.0)
+	part = 0.9
+	while ok() and g._temp > 125.0:
+		await f()
+	await _power()
+
+
+func _conn() -> void:
+	await _air_off([g.O + Vector2(0, -36), g.O + Vector2(0, 36)], 150.0)
+	await _new_part()
+	part = 0.65
+	await _tool("flip")
+	await _tool("flux")
+	for x in g._pins:
+		if not x.flux:
+			await tap(g, _b(x.p))
+	part = 0.75
+	await _tool("wire")
+	await listen()
+	for r in 2:
+		await drag(g, _b(g._pins[r * 4].p - Vector2(55, 0)), _b(g._pins[r * 4 + 3].p + Vector2(55, 0)), 1.8)
+	for x in g._pins:
+		if ok() and x.a < 0.5:
+			await hold(g, _b(x.p), func(): return not ok() or x.a > 0.6, 2.0)
+	part = 0.9
+	while ok() and g._temp > 125.0:
+		await f()
 	await _power()
 
 

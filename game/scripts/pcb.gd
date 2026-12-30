@@ -1283,7 +1283,7 @@ class Bench extends Control:
 	func _on_paint() -> void:
 		if _area.size == Vector2.ZERO:
 			return
-		_cv.draw_set_transform(_c, 0.0, Vector2(_k, _k))
+		_cv.draw_set_transform(_c - _cv.position, 0.0, Vector2(_k, _k))
 		_paint(_cv)
 		for b in _bursts:
 			var f: float = b[1]
