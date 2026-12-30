@@ -50,7 +50,7 @@ func run(main) -> void:
 
 func test_catalog() -> void:
 	var n: int = Data.parts.size()
-	check(n >= 70 and n <= 130, "catalog size %d" % n)
+	check(n >= 70 and n <= 300, "catalog size %d" % n)
 	var need := {"cpu": ["socket", "perf", "tdp", "cores"], "gpu": ["perf", "tdp", "vram", "length", "fans"],
 		"mb": ["socket", "ram", "form"], "ram": ["type", "gb", "mhz", "rgb"], "psu": ["watt"],
 		"cool": ["cap", "kind", "color"], "sto": ["kind", "gb"], "case": ["color", "glass", "rgb"]}

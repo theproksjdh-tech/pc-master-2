@@ -211,6 +211,24 @@ const QUESTS := [
 	{"id": "free", "stat": "debt", "goal": 0, "money": 300, "xp": 200},
 ]
 
+## A gift for every real day: seven in a row, then again from the start.
+const GIFTS := [{"money": 20}, {"money": 30}, {"box": "common"}, {"money": 50}, {"money": 80}, {"box": "rare"}, {"box": "epic"}]
+
+## Boxes of old hardware. w = odds of the five rarities for each part inside.
+const BOXES := {
+	"common": {"price": 45, "n": 3, "w": [82, 15, 2.6, 0.35, 0.05], "color": Color("8a949a")},
+	"rare": {"price": 190, "n": 4, "w": [30, 42, 23, 4.4, 0.6], "color": Color("4c86c6")},
+	"epic": {"price": 720, "n": 5, "w": [3, 21, 46, 24, 6], "color": Color("9466d8")}}
+const RARITY_COLORS := [Color("8a949a"), Color("6fb24a"), Color("4c86c6"), Color("9466d8"), Color("e6a23c")]
+const RARITY_CUTS := [60, 180, 450, 1100]
+
+## Other repairers in town: score = base + grow for every day.
+const MASTERS := [
+	{"name": "Kolya_PC", "base": 6, "grow": 3}, {"name": "TechnoBro", "base": 14, "grow": 4},
+	{"name": "Mikhalych", "base": 30, "grow": 4}, {"name": "Stas", "base": 45, "grow": 7},
+	{"name": "PC_Doctor", "base": 80, "grow": 6}, {"name": "Masha_IT", "base": 130, "grow": 8},
+	{"name": "Servis-24", "base": 220, "grow": 10}, {"name": "MegaComp", "base": 400, "grow": 14}]
+
 ## Daily task pool: three are drawn every morning.
 const DAILY := [
 	{"id": "deliver", "stat": "delivered", "goal": 1, "money": 15, "lvl": 1},

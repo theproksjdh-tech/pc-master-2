@@ -892,13 +892,51 @@ func _ask_salvage(inst: Dictionary) -> void:
 func _ask_sell(inst: Dictionary) -> void:
 	if not main:
 		return
-	var price := sell_price(inst)
-	main.dialog(tr("SH_SELL_Q"), "%s\n%s" % [Data.short_name(str(inst.id)), UI.money(price)],
-		[[tr("SH_SELL_YES"), func():
-			Kit.close_sheet(sheet)
-			Game.quick_sell(inst)
-			Sfx.play("coin")
-			mark_dirty(), UI.GREEN], [tr("CANCEL"), func(): pass, UI.CARD2]], true, "hand-coins")
+	var fast := sell_price(inst)
+	var worth: int = maxi(2, Game.value(inst))
+	var v := new_sheet()
+	var h := UI.hbox(14)
+	v.add_child(h)
+	h.add_child(UI.thumb(str(inst.id), 130))
+	var name_l := wrap_label(Data.short_name(str(inst.id)), 26, UI.TEXT, true)
+	name_l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	h.add_child(name_l)
+	var ask := [worth]
+	var big := UI.title(UI.money(worth), 46, UI.MONEY)
+	big.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	v.add_child(big)
+	var hint := wrap_label("", 20, UI.MUTED)
+	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var show_hint := func():
+		var k := 1.7 - float(ask[0]) / worth      # the odds end_day() uses
+		hint.text = tr("PT_CHANCE_HI" if k >= 0.75 else ("PT_CHANCE_MID" if k >= 0.35 else "PT_CHANCE_LOW"))
+		hint.add_theme_color_override("font_color", UI.GREEN if k >= 0.75 else (UI.WARN if k >= 0.35 else UI.DANGER))
+	var s := HSlider.new()
+	s.min_value = maxf(1.0, worth * 0.6)
+	s.max_value = maxf(3.0, worth * 1.8)
+	s.step = 1 if worth < 200 else 5
+	s.value = worth
+	s.custom_minimum_size.y = 56
+	s.value_changed.connect(func(x: float):
+		ask[0] = maxi(1, int(x))
+		big.text = UI.money(ask[0])
+		show_hint.call())
+	v.add_child(s)
+	v.add_child(hint)
+	show_hint.call()
+	v.add_child(UI.button(tr("PH_AD"), func():
+		if Game.list_for_sale(inst, ask[0]):
+			Sfx.play("snap")
+		Kit.close_sheet(sheet)
+		mark_dirty(), UI.GREEN, 92, 25, "tag"))
+	var b := UI.button(tr("PT_FAST_SELL").format({"p": UI.money(fast)}), func():
+		Kit.close_sheet(sheet)
+		Game.quick_sell(inst)
+		Sfx.play("coin")
+		mark_dirty(), UI.CARD2, 88, 22, "hand-coins")
+	b.add_to_group("tut:sell_fast")
+	v.add_child(b)
+	v.add_child(UI.button(tr("CLOSE"), func(): Kit.close_sheet(sheet), UI.CARD, 80, 22))
 
 
 func _install(pc: Dictionary, inst: Dictionary, cat: String) -> void:

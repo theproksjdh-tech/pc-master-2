@@ -3,6 +3,10 @@ extends BasePanel
 ## the thing gives and what it costs; a locked room says which level opens it.
 
 
+## "shop": rooms and tools, "team": staff
+var tab := 0
+
+
 func title() -> String:
 	return "SH_DOCK_UPGRADE"
 
@@ -12,6 +16,16 @@ func watch() -> Array:
 
 
 func build() -> void:
+	if arg is Dictionary and arg.get("tab", "") == "team":
+		tab = 1
+		arg = null
+	top.add_child(tabs([["SH_WORKSHOP", "house"], ["PT_TEAM", "users"]], tab, func(i: int):
+		tab = i
+		scroller.scroll_vertical = 0
+		mark_dirty()))
+	if tab == 1:
+		_build_team()
+		return
 	body.add_child(section(tr("SH_WORKSHOP")))
 	body.add_child(_room_card(Game.home, true))
 	if Game.home + 1 < Data.ROOMS.size():
@@ -25,6 +39,53 @@ func build() -> void:
 		return int(a.price) < int(b.price) if oa == ob else ob)
 	for t in tools:
 		body.add_child(_tool_card(t))
+
+
+func _build_team() -> void:
+	body.add_child(wrap_label(tr("PT_TEAM_D"), 19, UI.MUTED))
+	if Game.home < 2:
+		body.add_child(state_line({"text": tr("PT_NEED_ROOM"), "color": UI.WARN, "icon": "lock"}, 20))
+	for info in Data.WORKERS:
+		body.add_child(_worker_card(info))
+
+
+func _worker_card(info: Dictionary) -> Control:
+	var id := str(info.id)
+	var mine: bool = Game.workers.any(func(w): return w.id == id)
+	var card := UI.card(UI.CARD, 14, 22)
+	var v := UI.vbox(12)
+	card.add_child(v)
+	var h := UI.hbox(14)
+	v.add_child(h)
+	h.add_child(face(str(info.name), 104))
+	var tv := UI.vbox(4)
+	tv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	tv.alignment = BoxContainer.ALIGNMENT_CENTER
+	h.add_child(tv)
+	var nh := UI.hbox(10)
+	nh.add_child(UI.label(tr(str(info.name)), 24, UI.TEXT, false, UI.font_bold))
+	nh.add_child(stars_row(int(info.skill), 22, 2))
+	tv.add_child(nh)
+	tv.add_child(wrap_label(tr("PT_ROLE_" + str(info.role).to_upper()), 19, UI.MUTED))
+	tv.add_child(state_line({"text": tr("PT_WAGE").format({"p": UI.money(int(info.wage))}), "color": UI.WARN, "icon": "coins"}, 18))
+	if mine:
+		v.add_child(UI.button(tr("PT_FIRE"), func():
+			main.dialog(tr("PT_FIRE_Q"), tr(str(info.name)), [[tr("PT_FIRE"), func():
+				Game.fire(id)
+				mark_dirty(), UI.DANGER], [tr("CANCEL"), func(): pass, UI.CARD2]], true, "x"), UI.CARD2, 72, 20))
+	elif Game.level < int(info.lvl):
+		v.add_child(state_line({"text": tr("SH_NEEDS_LEVEL").format({"n": int(info.lvl)}), "color": UI.MUTED, "icon": "lock"}, 19))
+	else:
+		var b := UI.button(tr("PT_HIRE").format({"p": UI.money(int(info.price))}), func():
+			if Game.hire(id):
+				Sfx.play("win")
+			else:
+				Sfx.play("bad")
+			mark_dirty(), UI.GREEN, 84, 23, "handshake")
+		b.disabled = Game.home < 2 or Game.money < int(info.price)
+		b.add_to_group("tut:hire_" + id)
+		v.add_child(b)
+	return card
 
 
 func _room_card(level: int, current: bool) -> Control:

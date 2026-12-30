@@ -33,7 +33,7 @@ const FLOAT_KEYS := ["d", "paste", "cables", "hue"]
 const SAVE_KEYS := ["money", "debt", "rep", "xp", "level", "day", "minute", "home", "place", "city", "tools", "inventory", "pcs",
 	"bench_pc", "orders", "threads", "unread", "deliveries", "used", "flea", "stalls", "selling", "chips", "chip_stall", "reviews",
 	"stats", "today", "event", "quest_i", "daily", "settings", "started", "tutorial", "week_paid", "skills", "sales", "workers",
-	"home_city", "streak", "_uid", "bought_talks", "lessons"]
+	"home_city", "streak", "_uid", "bought_talks", "lessons", "boxes", "gifts", "passed"]
 
 ## Typical computers clients bring. tier follows the player level.
 const RIGS := [
@@ -114,6 +114,9 @@ var today := {}
 var event := {"id": "", "left": 0}
 var quest_i := 0
 var daily: Array = []
+var boxes := {}           # unopened boxes: kind -> number
+var gifts := {"last": 0, "row": 0}   # real day of the last gift, gifts in a row
+var passed := {}          # masters already overtaken
 var settings := {"lang": "ru", "sound": true, "vibro": true, "hints": false}
 var started := false
 var tutorial := 0
@@ -194,6 +197,9 @@ func _reset() -> void:
 	event = {"id": "", "left": 0}
 	quest_i = 0
 	daily = []
+	boxes = {}
+	gifts = {"last": 0, "row": 0}
+	passed = {}
 	started = false
 	tutorial = 0
 	week_paid = 0
@@ -2550,6 +2556,7 @@ func bump(stat: String, n := 1) -> void:
 	if sandbox:
 		return
 	stats[stat] = int(stats.get(stat, 0)) + n
+	_check_ranks.call_deferred()      # after the deal itself, so the bonus never mixes with its money
 	quest_changed.emit()
 
 
@@ -2746,6 +2753,114 @@ func claim_daily(i: int) -> bool:
 	add_xp(10)
 	quest_changed.emit()
 	return true
+
+
+# ---------------------------------------------------------------- gifts, boxes, ranking
+
+func _real_day() -> int:
+	return int((Time.get_unix_time_from_system() + Time.get_time_zone_from_system().bias * 60.0) / 86400.0)
+
+
+## Number (1..7) of the gift that can be taken now, 0 when today's is already taken.
+func gift_ready() -> int:
+	if int(gifts.last) == _real_day():
+		return 0
+	return (int(gifts.row) if int(gifts.last) == _real_day() - 1 else 0) % 7 + 1
+
+
+func take_gift() -> Dictionary:
+	var n := gift_ready()
+	if n == 0:
+		return {}
+	gifts.row = int(gifts.row) + 1 if int(gifts.last) == _real_day() - 1 else 1
+	gifts.last = _real_day()
+	var g: Dictionary = Data.GIFTS[n - 1]
+	if g.has("money"):
+		_earn(int(g.money))
+	else:
+		boxes[g.box] = int(boxes.get(g.box, 0)) + 1
+	quest_changed.emit()
+	_autosave()
+	return g
+
+
+static func rarity(id: String) -> int:
+	var p := int(Data.parts[id].price)
+	for i in Data.RARITY_CUTS.size():
+		if p < Data.RARITY_CUTS[i]:
+			return i
+	return Data.RARITY_CUTS.size()
+
+
+func buy_box(kind: String) -> bool:
+	if not _pay(int(Data.BOXES[kind].price)):
+		return false
+	boxes[kind] = int(boxes.get(kind, 0)) + 1
+	changed.emit()
+	return true
+
+
+## The parts go straight to the storage; returns them. Some are broken, like in life.
+func open_box(kind: String) -> Array:
+	if int(boxes.get(kind, 0)) <= 0:
+		return []
+	boxes[kind] = int(boxes[kind]) - 1
+	var by := [[], [], [], [], []]
+	for id in Data.parts:
+		if Data.parts[id].cat != "case":
+			by[rarity(id)].append(id)
+	var out := []
+	for k in int(Data.BOXES[kind].n):
+		var w: Array = Data.BOXES[kind].w
+		var tot := 0.0
+		for x in w:
+			tot += float(x)
+		var roll := rng.randf() * tot
+		var r := 0
+		while r < 4 and roll > float(w[r]):
+			roll -= float(w[r])
+			r += 1
+		# the very first box always hides something good
+		if int(stats.get("boxes", 0)) == 0 and k == int(Data.BOXES[kind].n) - 1:
+			r = maxi(r, 1)
+		var inst := make_inst(str(_pick(by[r])), rng.randi_range(35, 92), rng.randf_range(0.2, 0.9), rng.randf() < 0.22)
+		inventory.append(inst)
+		out.append(inst)
+	bump("boxes")
+	add_xp(5)
+	inventory_changed.emit()
+	_autosave()
+	return out
+
+
+func fame() -> int:
+	return int(stats.get("delivered", 0)) * 6 + int(stats.get("stars5", 0)) * 4 + int(stats.get("repairs", 0)) * 2 \
+		+ int(stats.get("sold_pcs", 0)) * 8 + (level - 1) * 5
+
+
+func _master_score(m: Dictionary) -> int:
+	return int(m.base) + int(m.grow) * (day - 1)
+
+
+## [{name, score, me}], the best first.
+func ranking() -> Array:
+	var rows := [{"name": tr("RATING_YOU"), "score": fame(), "me": true}]
+	for m in Data.MASTERS:
+		rows.append({"name": m.name, "score": _master_score(m), "me": false})
+	rows.sort_custom(func(a, b): return int(a.score) > int(b.score))
+	return rows
+
+
+## A bonus for every master left behind, once each.
+func _check_ranks() -> void:
+	if not started or sandbox or int(stats.get("delivered", 0)) < 2:
+		return
+	for m in Data.MASTERS:
+		if not passed.has(m.name) and fame() > _master_score(m):
+			passed[m.name] = true
+			var bonus := 20 + int(m.base)
+			_earn(bonus)
+			notify.emit(tr("RATING_PASSED").format({"name": m.name, "price": UI.money(bonus)}), "good")
 
 
 # ---------------------------------------------------------------- skills, hints

@@ -87,6 +87,16 @@ func build() -> void:
 		body.add_child(section(tr("PH_PCS")))
 		for p in mine:
 			body.add_child(_pc_row(p))
+	if not Game.selling.is_empty() and cat == "":
+		body.add_child(section(tr("PT_ON_SALE")))
+		for e in Game.selling:
+			var ad: Dictionary = e
+			var h := UI.hbox(8)
+			h.add_child(UI.label(UI.money(int(ad.price)), 22, UI.MONEY, false, UI.font_bold))
+			h.add_child(UI.button(tr("PT_BACK"), func():
+				Game.unlist(ad)
+				mark_dirty(), UI.CARD2, 64, 18))
+			body.add_child(part_row(ad.inst, h, func(): pass))
 	if Game.inventory.is_empty() and Game.deliveries.is_empty():
 		if not mine.is_empty():
 			return

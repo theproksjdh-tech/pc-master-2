@@ -14,7 +14,7 @@ const LANGS := ["ru", "en", "uk", "es", "pt_BR", "de", "fr", "tr", "pl", "zh_CN"
 const LANG_NAMES := {"ru": "Русский", "en": "English", "uk": "Українська", "es": "Español", "pt_BR": "Português",
 	"de": "Deutsch", "fr": "Français", "tr": "Türkçe", "pl": "Polski", "zh_CN": "中文", "ja": "日本語", "ko": "한국어"}
 const PANELS := {"bench": "res://scripts/panels/bench.gd", "map": "res://scripts/panels/map.gd", "inventory": "res://scripts/panels/inventory.gd",
-	"workshop": "res://scripts/panels/workshop.gd", "settings": "res://scripts/panels/settings.gd",
+	"workshop": "res://scripts/panels/workshop.gd", "settings": "res://scripts/panels/settings.gd", "tasks": "res://scripts/panels/tasks.gd",
 	"phone": "res://scripts/phone.gd"}
 const METHOD_SCRIPTS := {"gpu_service": "gpusvc", "psu_service": "psusvc", "chip": "chipswap", "smd": "solder",
 	"caps": "solder", "conn": "solder", "bga": "solder", "fan": "service", "contacts": "service", "pins": "service",
@@ -45,6 +45,7 @@ var _panel_layer: Control
 var _title_layer: Control
 var _tutorial: Control
 var _next_card: Control
+var _goal_card: Control
 var _queue: Array = []
 var _money_label: Label
 var _lv_medal: Control
@@ -219,6 +220,13 @@ func _build_chrome() -> void:
 	_next_card.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	_next_card.add_to_group("tut:next")
 	_hud_layer.add_child(_next_card)
+	_goal_card = BasePanel.tap_card(func(): open_panel("tasks"), UI.CARD, 10, 22)
+	_goal_card.set_anchors_preset(Control.PRESET_TOP_WIDE)
+	_goal_card.offset_left = 14
+	_goal_card.offset_right = -14
+	_goal_card.offset_top = 112
+	_goal_card.add_to_group("tut:goal")
+	_hud_layer.add_child(_goal_card)
 	_dock_layer.add_child(_build_dock())
 	_refresh()
 	_apply_view()
@@ -364,6 +372,7 @@ func _refresh() -> void:
 	_time_label.text = BasePanel.clock(Game.minute)
 	_update_badges()
 	_update_next()
+	_update_goal()
 	if _backdrop:
 		_backdrop.queue_redraw()
 	for id in _dock_cards:
@@ -413,6 +422,41 @@ func mark_read(client: String) -> void:
 ## The computer's state as the advisor compares it (see Tutorial.pc_sig).
 func tutorial_sig(pc: Dictionary) -> String:
 	return Tutorial.pc_sig(pc)
+
+
+## The goal of the moment and what can be collected, under the header of the room.
+func _update_goal() -> void:
+	if _goal_card == null:
+		return
+	UI.clear(_goal_card)
+	_goal_card.visible = not _tutorial.call("active")
+	if not _goal_card.visible:
+		return
+	var q := Game.quest()
+	var ready := 1 if Game.gift_ready() > 0 else 0
+	for b in Game.boxes:
+		ready += int(Game.boxes[b])
+	for t in Game.daily_tasks():
+		ready += 1 if t.done and not t.claimed else 0
+	var h := UI.hbox(12)
+	_goal_card.add_child(h)
+	h.add_child(BasePanel.disc("target", UI.ACCENT, 60))
+	var v := UI.vbox(6)
+	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	v.alignment = BoxContainer.ALIGNMENT_CENTER
+	h.add_child(v)
+	var l := UI.label(tr(str(q.title)) if not q.is_empty() else tr("PT_TASKS"), 20, UI.TEXT, false, UI.font_bold)
+	l.clip_text = true
+	v.add_child(l)
+	if not q.is_empty():
+		v.add_child(UI.bar(1.0 if q.done else clampf(float(q.value) / maxf(1.0, float(q.goal)), 0.0, 1.0), UI.GREEN, 10))
+		ready += 1 if q.done else 0
+	if ready > 0:
+		var g := UI.badge(str(ready), UI.GREEN, 20, "gift")
+		g.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		h.add_child(g)
+	else:
+		h.add_child(UI.icon("chevron-right", UI.MUTED, 32))
 
 
 func _update_next() -> void:
@@ -821,6 +865,11 @@ func _on_day_ended(summary: Variant) -> void:
 	var failed: Array = d.get("failed", [])
 	if not failed.is_empty():
 		lines.append(tr("SH_DAY_FAILED").format({"names": ", ".join(failed.map(func(c): return BasePanel.who(str(c))))}))
+	var sold: Array = d.get("sold", [])
+	if not sold.is_empty():
+		lines.append(tr("PT_SOLD").format({"list": ", ".join(sold.map(func(i): return Data.short_name(str(i))))}))
+	for w in d.get("workers", []):
+		lines.append(tr(str(w.text_key)).format(w.args))
 	if int(d.get("offers", 0)) > 0:
 		lines.append(tr("SH_DAY_OFFERS").format({"n": int(d.offers)}))
 	var event := str(d.get("event", ""))
@@ -1193,7 +1242,7 @@ func _toast_top() -> float:
 	if overlay_busy():
 		return size.y - 250.0
 	if current_panel == null:
-		return 118.0
+		return 212.0 if _goal_card != null and _goal_card.visible else 118.0
 	return BasePanel.HEAD_H + tip_height() + (74.0 if current_panel.is_sheet() else 4.0)
 
 
